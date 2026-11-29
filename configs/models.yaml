@@ -54,8 +54,8 @@ models:
   - {name: LFM2.5-230M, path: LiquidAI/LFM2.5-230M, type: instruct, set: core, family: LFM2.5, tier: Tiny (<1B), arabic_category: Multilingual, total_params_b: 0.23, max_model_len: 8192}
   - {name: LFM2.5-350M-Base, path: LiquidAI/LFM2.5-350M-Base, type: base, set: core, family: LFM2.5, tier: Tiny (<1B), arabic_category: Multilingual, total_params_b: 0.35, max_model_len: 8192}
   - {name: LFM2.5-350M, path: LiquidAI/LFM2.5-350M, type: instruct, set: core, family: LFM2.5, tier: Tiny (<1B), arabic_category: Multilingual, total_params_b: 0.35, max_model_len: 8192}
-  - {name: LFM3-1.7B-Base, path: LiquidAI/LFM3-1.7B-Base, type: base, set: core, family: LFM3, tier: Small (1-<2B), arabic_category: Multilingual, total_params_b: 1.73, max_model_len: 8192}
-  - {name: LFM3-1.7B, path: LiquidAI/LFM3-1.7B, type: instruct, set: core, family: LFM3, tier: Small (1-<2B), arabic_category: Multilingual, total_params_b: 1.73, max_model_len: 8192}
+  - {name: LFM3-1.7B-Base, path: LiquidAI/LFM3-1.7B-Base, type: base, set: core, family: LFM3, tier: Small (1-<2B), arabic_category: Multilingual, total_params_b: 1.73, max_model_len: 8192, backend: hf, trust_remote_code: true}
+  - {name: LFM3-1.7B, path: LiquidAI/LFM3-1.7B, type: instruct, set: core, family: LFM3, tier: Small (1-<2B), arabic_category: Multilingual, total_params_b: 1.73, max_model_len: 8192, backend: hf, trust_remote_code: true}
   - {name: Ministral-3-3B-Instruct-2512, path: mistralai/Ministral-3-3B-Instruct-2512, type: instruct, set: core, family: Ministral 3, tier: Small (2-4B), arabic_category: Multilingual, total_params_b: 3.85, max_model_len: 8192}
   - {name: NVIDIA-Nemotron-3-Nano-4B-BF16, path: nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16, type: instruct, set: core, family: Nemotron 3 Nano, tier: Small (2-4B), arabic_category: Multilingual, total_params_b: 3.97, max_model_len: 8192, chat_template_kwargs: {enable_thinking: false}}
   - {name: Phi-4-mini-instruct, path: microsoft/Phi-4-mini-instruct, type: instruct, set: core, family: Phi-4-mini, tier: Small (2-4B), arabic_category: Multilingual, total_params_b: 3.84, max_model_len: 8192}
