@@ -35,6 +35,9 @@ class ModelSpec:
     api_key_env: str = "OPENAI_API_KEY"      # openai backend
     system_prompt: str | None = None         # instruct models only
     chat_template_kwargs: dict = field(default_factory=dict)  # e.g. {enable_thinking: false} for Qwen3/3.5
+    prompt_suffix: str = ""                   # instruct models only: text appended after the chat template's
+                                             # generation prompt, e.g. "</think>" to close a think block that
+                                             # reasoning-only templates always open
     meta: dict = field(default_factory=dict)  # tier, arabic_category, family... copied into reports
 
     @property

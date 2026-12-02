@@ -23,10 +23,9 @@ class VLLMBackend(Backend):
 
     def loglikelihood(self, requests):
         from vllm import SamplingParams
-        bos = [self.tokenizer.bos_token_id] if self.tokenizer.bos_token_id is not None else []
         prompts, spans = [], []
         for ctx, cont in requests:
-            c_ids, t_ids = bos + self._encode(ctx), self._encode(cont)
+            c_ids, t_ids = self.with_bos(self._encode(ctx)), self._encode(cont)
             ids = (c_ids + t_ids)[-(self.max_len - 1):]
             prompts.append({"prompt_token_ids": ids})
             spans.append((len(ids) - min(len(t_ids), len(ids) - 1), ids))
@@ -44,6 +43,8 @@ class VLLMBackend(Backend):
     def generate(self, prompts, max_new_tokens=256, stop=None):
         from vllm import SamplingParams
         sp = SamplingParams(max_tokens=max_new_tokens, temperature=0, stop=stop or None)
+        if self.chat_formatted:   # vLLM would add BOS to text prompts; the chat template already has it
+            prompts = [{"prompt_token_ids": self._encode(p)} for p in prompts]
         res = self.llm.generate(prompts, sp, use_tqdm=False)  # araeval draws its own per-task bar
         return [truncate_at_stop(r.outputs[0].text, stop) for r in res]
 

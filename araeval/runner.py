@@ -23,6 +23,9 @@ TASK_DESCRIPTIVE = {"category", "tags", "source_name", "needs_check", "enabled",
 MODEL_RESULT_KEYS = ("path", "type", "backend", "dtype", "max_model_len", "revision", "load_in_4bit",
                      "system_prompt", "chat_template_kwargs")
 MCQ_RUN_KEYS = ("letters", "mcq_mode", "mcq_style", "mcq_max_new_tokens")
+# Bumped when the way chat prompts are built changes, so cached instruct results are re-run (base results stay).
+# 2 (Dec 2026): no extra BOS before chat-templated prompts; prompt_suffix.
+CHAT_FORMAT = 2
 
 
 def slug(s: str) -> str:
@@ -82,7 +85,12 @@ class Runner:
             run.update({k: self.cfg.get(k) for k in MCQ_RUN_KEYS})
         if t.type == "judge":
             run["judge"] = {k: v for k, v in (self.cfg.get("judge") or {}).items() if k != "concurrency"}
-        settings = {"task": task, "model": {k: getattr(m, k) for k in MODEL_RESULT_KEYS}, "run": run}
+        model = {k: getattr(m, k) for k in MODEL_RESULT_KEYS}
+        if m.is_instruct:
+            model["chat_format"] = CHAT_FORMAT
+            if m.prompt_suffix:
+                model["prompt_suffix"] = m.prompt_suffix
+        settings = {"task": task, "model": model, "run": run}
         return json.loads(json.dumps(settings, ensure_ascii=False, sort_keys=True, default=str))
 
     def _env(self, backend, m: ModelSpec, t: TaskSpec) -> dict:

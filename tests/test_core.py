@@ -202,6 +202,37 @@ def test_chat_template_kwargs_passed():
     assert b.format_prompt("hi") == "hi|{'enable_thinking': False}"
 
 
+def test_chat_prompt_bos_and_suffix():
+    """Chat-templated prompts keep the template's own BOS (no second one); raw base prompts get BOS added."""
+    from araeval.backends.base import Backend
+
+    class Tok:
+        chat_template = "x"
+        bos_token_id = 1
+
+        def apply_chat_template(self, msgs, tokenize, add_generation_prompt, **kw):
+            return f"<bos>{msgs[-1]['content']}<assistant><think>"
+
+    inst = Backend(ModelSpec(name="i", path="-", type="instruct", prompt_suffix="</think>"))
+    base = Backend(ModelSpec(name="b", path="-", type="base", prompt_suffix="</think>"))
+    inst.tokenizer = base.tokenizer = Tok()
+    assert inst.format_prompt("q") == "<bos>q<assistant><think></think>"
+    assert base.format_prompt("q") == "q"                        # suffix only applies to chat prompts
+    assert inst.with_bos([1, 5, 6]) == [1, 5, 6] and inst.with_bos([5]) == [5]
+    assert base.with_bos([5, 6]) == [1, 5, 6] and base.with_bos([1, 5]) == [1, 5]
+
+
+def test_chat_format_in_instruct_fingerprint_only():
+    """The chat-format version invalidates cached instruct results; base settings (and fingerprints) are unchanged."""
+    from araeval.runner import Runner, CHAT_FORMAT, MODEL_RESULT_KEYS
+    spec, _ = _capitals()
+    r = Runner([], [spec], {"output_dir": ".", "run_name": "x"}, log=lambda *_: None)
+    base = r._settings(ModelSpec(name="b", path="-", chat_template_kwargs={"enable_thinking": False}), spec)
+    inst = r._settings(ModelSpec(name="i", path="-", type="instruct", prompt_suffix="</think>"), spec)
+    assert set(base["model"]) == set(MODEL_RESULT_KEYS)
+    assert inst["model"]["chat_format"] == CHAT_FORMAT and inst["model"]["prompt_suffix"] == "</think>"
+
+
 def _capitals(n=6):
     spec = TaskSpec(name="cap", hf_id="-", type="mcq", category="Toy",
                     fields={"question": "q", "choices": ["a", "b", "c"], "answer": "ans", "answer_format": "index0",

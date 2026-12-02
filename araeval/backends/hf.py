@@ -36,10 +36,9 @@ class HFBackend(Backend):
 
     @torch.no_grad()
     def loglikelihood(self, requests):
-        bos = [self.tokenizer.bos_token_id] if self.tokenizer.bos_token_id is not None else []
         items = []
         for ctx, cont in requests:
-            c_ids = bos + self._encode(ctx)
+            c_ids = self.with_bos(self._encode(ctx))
             t_ids = self._encode(cont)
             ids = (c_ids + t_ids)[-self.max_len:]
             items.append((ids, min(len(t_ids), len(ids) - 1)))
@@ -83,7 +82,7 @@ class HFBackend(Backend):
         bs = self.spec.batch_size
         for b in range(0, len(prompts), bs):
             batch = prompts[b:b + bs]
-            enc = self.tokenizer(batch, return_tensors="pt", padding=True, add_special_tokens=not self.spec.is_instruct,
+            enc = self.tokenizer(batch, return_tensors="pt", padding=True, add_special_tokens=not self.chat_formatted,
                                  truncation=True, max_length=max(self.max_len - max_new_tokens, 16)).to(self.device)
             gen = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
                                       pad_token_id=self.tokenizer.pad_token_id)
@@ -96,6 +95,8 @@ class HFBackend(Backend):
         return {**super().describe(), "dtype": str(self.model.dtype), "batch_size": self.spec.batch_size}
 
     def close(self):
+        import gc
         del self.model
+        gc.collect()   # free the weights now, so a vLLM model loaded next in this process finds the GPU memory free
         if torch.cuda.is_available():
             torch.cuda.empty_cache()

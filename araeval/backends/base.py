@@ -11,17 +11,31 @@ class Backend:
         self.spec = spec
 
     # --- prompt formatting ---------------------------------------------------------
+    @property
+    def chat_formatted(self) -> bool:
+        """True when prompts go through the chat template (instruct model whose tokenizer has one)."""
+        tok = getattr(self, "tokenizer", None)
+        return self.spec.is_instruct and tok is not None and bool(getattr(tok, "chat_template", None))
+
+    def with_bos(self, ids: list[int]) -> list[int]:
+        """Prepend BOS to raw (base-model) text. Chat-templated text is used exactly as the template renders it:
+        templates that need BOS already start with it, so adding another would give the model two."""
+        bos = getattr(getattr(self, "tokenizer", None), "bos_token_id", None)
+        if bos is None or self.chat_formatted or (ids and ids[0] == bos):
+            return ids
+        return [bos] + ids
+
     def format_prompt(self, user_text: str) -> str:
         """Wrap a user turn in the model's chat template (instruct models) or return it raw (base)."""
-        tok = getattr(self, "tokenizer", None)
-        if not self.spec.is_instruct or tok is None or not getattr(tok, "chat_template", None):
+        if not self.chat_formatted:
             return user_text
+        tok = self.tokenizer
         msgs = []
         if self.spec.system_prompt:
             msgs.append({"role": "system", "content": self.spec.system_prompt})
         msgs.append({"role": "user", "content": user_text})
         return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True,
-                                       **(self.spec.chat_template_kwargs or {}))
+                                       **(self.spec.chat_template_kwargs or {})) + (self.spec.prompt_suffix or "")
 
     # --- scoring / generation --------------------------------------------------------
     def loglikelihood(self, requests: list[tuple[str, str]]) -> list[float]:
