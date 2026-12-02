@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..metrics import SAMPLE_METRICS, corpus_scores, mean_stderr, rouge
 from .base import Task
 
-BASE_STOP = ["\n\nالسؤال:", "\n\n\n", "\nالسؤال:"]
+LABELS = {"context": "النص:", "question": "السؤال:", "answer": "الإجابة:"}
 
 
 class GenerateTask(Task):
@@ -12,18 +12,30 @@ class GenerateTask(Task):
     def primary_metric(self):
         return self.spec.primary_metric or (self.spec.metrics[0] if self.spec.metrics else "em")
 
+    @property
+    def labels(self) -> dict:
+        """Prompt labels; a task can rename them (e.g. الإنجليزية: / العربية: for translation)."""
+        return {**LABELS, **(self.spec.labels or {})}
+
+    def base_stop(self) -> list[str]:
+        """Base models keep writing new examples after the answer; stop at the next example."""
+        lab = self.labels
+        starts = {lab["question"]} | ({lab["context"]} if lab["context"] else set())
+        return [p + s for s in sorted(starts) for p in ("\n\n", "\n")] + ["\n\n\n"]
+
     def _body(self, s, answer=None, qa=True):
+        lab = self.labels
         parts = []
         if s.context:
-            parts.append(f"النص: {s.context}")
-        parts.append(f"السؤال: {s.question}" if qa else s.question)
+            parts.append(f"{lab['context']} {s.context}")
+        parts.append(f"{lab['question']} {s.question}" if qa else s.question)
         text = "\n".join(parts)
         if qa:
-            text += "\nالإجابة:" + (f" {answer}" if answer is not None else "")
+            text += f"\n{lab['answer']}" + (f" {answer}" if answer is not None else "")
         return text
 
     def build_prompt(self, s, shots, qa=True):
-        """qa=True frames items as السؤال/الإجابة (needed by base models and few-shot prompts)."""
+        """qa=True frames items with labels (needed by base models and few-shot prompts)."""
         blocks = [self.spec.instruction] if self.spec.instruction else []
         for x in shots:
             g = x.gold[0] if isinstance(x.gold, list) else x.gold
@@ -32,9 +44,9 @@ class GenerateTask(Task):
         return "\n\n".join(blocks)
 
     def run(self, backend, samples, shots_pool):
-        qa = bool(self.spec.num_fewshot) or not backend.spec.is_instruct
+        qa = bool(self.n_shots) or not backend.spec.is_instruct
         prompts = [backend.format_prompt(self.build_prompt(s, self.pick_shots(shots_pool, s), qa=qa)) for s in samples]
-        stop = None if backend.spec.is_instruct else BASE_STOP
+        stop = None if backend.spec.is_instruct else self.base_stop()
         outs = backend.generate(prompts, max_new_tokens=self.spec.max_new_tokens, stop=stop)
         outs = [o.strip() for o in outs]
         names = self.spec.metrics or ["em"]

@@ -3,14 +3,16 @@
 #   python -m araeval models --config configs/run_full_le4b.yaml     # preview the model list
 #   python -m araeval check  --config configs/run_full_le4b.yaml     # verify all 20 datasets load
 #   python -m araeval run    --config configs/run_full_le4b.yaml     # run (resumable)
-run_name: full_le4b_2026-11
+#   several GPUs: add --shard 0/3, --shard 1/3, --shard 2/3 (one process per GPU, same run name)
+# How the datasets are scored: docs/evaluation_guide.md
+run_name: full_le4b_2026-12      # new name: araeval 0.3.0 results are not mixed with the November run
 output_dir: results
 models: configs/models.yaml
 
-model_select: [core, control]   # 61 core checkpoints + 2 controls; add `extended` for earlier generations
+model_select: [core, control]   # 59 core checkpoints + 2 controls; add `extended` for earlier generations
 model_exclude: []               # [edge_total_gt4b] applies a strict 4.0B total-parameter cap (drops 5)
 
-select: [full]                  # the 20 selected tasks; [full, supplementary] adds the 13 supplementary ones
+select: [full]                  # the 20 selected tasks; [full, supplementary] adds the 14 supplementary ones
 limit: null
 
 letters: arabic
@@ -19,7 +21,10 @@ mcq_style: both                 # score letter (options listed) and cloze (optio
                                 # (OLMES); small models often sit near chance with letters. Both scores stay in the results.
 mcq_max_new_tokens: 32
 
-allow_judge: false              # true -> AraGen (340) + Aya (250) = 590 judge calls per instruct model
+repeats: 3                      # every experiment 3 times, mean reported (other few-shot examples and rotated MCQ
+                                # options per repeat; experiments whose prompt cannot change run once)
+hf_fallback: true               # retry a model on the HF backend if vLLM cannot load it
+allow_judge: false              # no judge tasks in `full`; only needed for supplementary judge tasks
 judge:
   provider: anthropic
   model: claude-opus-5-5

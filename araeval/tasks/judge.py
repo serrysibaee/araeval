@@ -10,8 +10,8 @@ from .base import Task
 
 
 class JudgeTask(Task):
-    def __init__(self, spec, run_cfg, judge=None, cache=None):
-        super().__init__(spec, run_cfg)
+    def __init__(self, spec, run_cfg, judge=None, cache=None, **kw):
+        super().__init__(spec, run_cfg, **kw)
         self.judge, self.cache = judge, cache
 
     @property

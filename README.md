@@ -16,7 +16,7 @@ configs/tasks.yaml ─────────┘      │
 git clone https://github.com/serrysibaee/araeval.git && cd araeval
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[all]"                # core + vLLM + judge clients (or: pip install -r requirements.txt)
-huggingface-cli login                  # for gated models/datasets (Gemma, Jais-2, NileChat…)
+hf auth login                          # or: export HF_TOKEN=hf_...  (gated models: Gemma, Llama, Tiny Aya…)
 export ANTHROPIC_API_KEY=...           # only if you run judge tasks with Claude
 python tests/test_core.py              # offline sanity check (no downloads)
 ```
@@ -27,21 +27,28 @@ the `araeval` command is equivalent to `python -m araeval`.
 ## Run
 
 ```bash
-# list registered tasks (50 enabled / 64; 20 tagged full)
+# list registered tasks (51 enabled / 64; 20 tagged full)
 python -m araeval list
 
 # check data mappings: loads each selected dataset and prints one rendered prompt + gold (no model)
 python -m araeval check --select full
 
-# the <=4B study: 20 selected tasks x core+control models (see docs/full_eval_selection.md)
+# the <=4B study: 20 selected tasks x core+control models, 3 repeats (docs/full_eval_selection.md,
+# docs/evaluation_guide.md)
 python -m araeval models --config configs/run_full_le4b.yaml          # preview which models will run
-python -m araeval run --config configs/run_full_le4b.yaml --limit 20 --name smoke   # quick pass first
+python -m araeval run --config configs/run_full_le4b.yaml --limit 20 --repeats 1 --name smoke   # quick pass first
 python -m araeval run --config configs/run_full_le4b.yaml
+
+# several GPUs: one process per GPU, same run name, every n-th model each
+CUDA_VISIBLE_DEVICES=0 python -m araeval run --config configs/run_full_le4b.yaml --shard 0/3
+CUDA_VISIBLE_DEVICES=1 python -m araeval run --config configs/run_full_le4b.yaml --shard 1/3
+CUDA_VISIBLE_DEVICES=2 python -m araeval run --config configs/run_full_le4b.yaml --shard 2/3
+python -m araeval report results/full_le4b_2026-12                    # combined report when all have finished
 
 # any other selection
 python -m araeval run --models configs/models.yaml --model-select core --model-exclude base --select full
 
-# include paid LLM-judge tasks (AraGen, Fann-or-Flop explanations, Aya, ALARB)
+# include paid LLM-judge tasks (AraGen, Aya, Fann-or-Flop explanations, ALARB; all supplementary)
 python -m araeval run --config configs/run_example.yaml --allow-judge
 
 # rebuild the report from an existing run directory
@@ -54,6 +61,15 @@ A cached result is reused only if the settings that produced it are unchanged (t
 `--limit` pass and the full run can share a run name safely. Skipped pairs are re-checked on every run.
 Unfinished tasks resume mid-dataset too: model answers are saved every 256 requests to `raw/<model>/<task>.partial.jsonl`
 (deleted once the task finishes). Each model × task shows a progress bar with ETA.
+
+**Repeats** (`repeats: 3` / `--repeats 3`): every model × task whose prompt can change between repeats runs n times
+and the report shows the mean (`n_repeats`, `repeat_std` in `results_long.csv`). Repeat r draws other few-shot examples
+and shows multiple-choice options rotated by r positions (the gold answer moves to other letters; options such as
+"all of the above" keep their place). Decoding is greedy, so zero-shot generation, IFEval and options-in-question MCQs
+would repeat exactly and run once; cloze answers are reused across repeats. Repeat files are `raw/<model>/<task>.r<k>.*`.
+
+**Loading:** if vLLM cannot load a model, the runner retries it on the HF backend (`hf_fallback: true`), and models
+set to `backend: hf` run after the vLLM ones, because vLLM needs most of the GPU memory free when it starts.
 
 Every result also records the environment that produced it (`env` in `raw/<model>/<task>.metrics.json`: araeval,
 torch, transformers, vLLM and datasets versions, GPU, backend, dtype, context length, and the Hub commit of the
@@ -82,28 +98,30 @@ or category (Knowledge, Culture & dialects, Linguistic competence, Reasoning, In
 | type | used for | scoring |
 |---|---|---|
 | `mcq` | exams, culture, dialect MCQ, reading comp., linguistics | `loglik` (default): log-likelihood of each option letter (or option text for completion tasks: acc + length-normalised acc_norm). Works for base **and** instruct models, so all models are comparable. With `mcq_style: both` every task is scored two ways in one pass, **letter** (options listed, target = letter) and **cloze** (options hidden, target = option text after `الإجابة:`, normalised per character), and `acc` is the better of `acc_letter` and `acc_norm_cloze` for that model and task (OLMES); both stay in the results and `formulation` says which one was used. Small models often sit near chance with letters. `generate`: the model answers and the letter is extracted (`unparsed_rate` reported). |
-| `generate` | extractive QA, GSM8K, GEC, MT, summarisation | `em`, `numeric_em`, token `f1`, `contains`, `rouge` (Arabic-safe), corpus `chrf` / `bleu` (sacrebleu) |
+| `generate` | extractive QA, GSM8K, GEC, MT, summarisation | `em`, `numeric_em`, token `f1`, `contains`, `rouge` (Arabic-safe), corpus `chrf` / `bleu` (sacrebleu). `num_fewshot` examples for every model, `base_fewshot` for base models only (they need examples to know the output format), drawn from `fewshot_split` and never the item itself |
 | `ifeval` | Arabic IFEval | 23 rule checkers incl. Arabic-specific (tashkeel, letter frequency, pronoun lists); prompt/instruction-level strict + loose accuracy |
 | `judge` | AraGen 3C3H, poetry explanation, Aya, ALARB | model answers, then an LLM judge (Claude by default) scores against the reference with a rubric; cached in `judge_cache.jsonl` |
 
 Arabic handling: answers and references are normalised (diacritics, tatweel, alef/ya/ta-marbuta, Arabic-Indic digits) before string metrics; option letters default to أ ب ج د هـ (`letters: latin` for A B C D).
 
-`requires: instruct` tasks (IFEval, judge, MT, GEC…) are **skipped** for base models and reported as such.
+`requires: instruct` tasks (IFEval, judge tasks, GEC…) are **skipped** for base models and reported as such.
 
 ## Outputs (`results/<run_name>/`)
 
 | file | content |
 |---|---|
-| `leaderboard.csv` | models × tasks (primary metric, 0-100), category means, `overall`, `tasks_done` |
-| `results_long.csv` | every metric: model, task, category, metric, value, stderr, n, mode, formulation |
+| `leaderboard.xlsx` | models × the six categories, each with its average and its datasets underneath; base-model few-shot cells coloured; legend below |
+| `leaderboard.csv` | the same table with two header rows (category, dataset) |
+| `results_long.csv` | every metric: model, task, category, metric, value (mean over repeats), stderr, repeat_std, n_repeats, num_fewshot, formulation |
 | `by_group.csv` | per-subject / per-dialect / per-config breakdown |
 | `task_status.csv` | ok / skipped / error with the reason for every model × task, plus backend, dtype, GPU |
 | `report.json` | all of the above + run config, metadata and the software/hardware stacks used |
 | `raw/<model>/<task>.samples.jsonl` | per-item predictions, outputs, log-likelihoods, `cluster` (error analysis, clustered standard errors) |
 | `raw/<model>/<task>.metrics.json` | task metrics + the `settings` and `fingerprint` used for caching + `env` |
 
-`overall` and category columns are unweighted means over the tasks a model completed. Base models skip
-instruct-only tasks, so compare them on the same task set (`tasks_done`) or per category.
+Category columns are unweighted means over the category's tasks a model completed, `overall` is the mean over all
+its tasks, and `overall_common` the mean over the tasks every model on the board completed (base models skip IFEval,
+so compare base and instruct models on `overall_common`; the board is sorted by it).
 
 ## Adding a dataset
 
@@ -143,7 +161,9 @@ A new **task type** = subclass `araeval/tasks/base.py:Task`, implement `run()`, 
 
 ## Tested
 
-- `python tests/test_core.py`: 18 offline tests (normalisation, metrics, gold formats, field mapping, letter extraction, 23 IFEval checkers, dummy end-to-end, resume, model selection, letter + cloze scoring, settings-aware cache, chat-prompt BOS and suffix).
+- `python tests/test_core.py`: 23 offline tests (normalisation, metrics, gold formats, field mapping, letter extraction, 23 IFEval checkers, dummy end-to-end, resume, model selection, letter + cloze scoring, settings-aware cache, chat-prompt BOS and suffix, option rotation, repeats with cloze reuse,
+  base few-shot selection, HF fallback, category-grouped leaderboard).
+- 2026-12-02: SmolLM2-135M base + instruct × 6 tasks (MCQ, TyDi QA, WMT24++, XL-Sum, IFEval), 2 repeats, HF backend.
 - 2026-11-16: SmolLM2-135M base + instruct × 5 full-suite tasks with `mcq_style: both` (HF backend); HF log-likelihoods match an unbatched full-logits reference exactly in float32.
 - `python -m araeval check --select all`: every enabled task loaded from the Hub and rendered (2026-10-21).
 - CPU smoke run: SmolLM2-135M base + instruct × 8 tasks (loglik MCQ, choice-text MCQ, extractive QA, 5-shot GSM8K, IFEval, skip rules, report).

@@ -14,10 +14,16 @@ def vllm_available() -> bool:
         return False
 
 
-def load_backend(spec: ModelSpec) -> Backend:
+def resolve_kind(spec: ModelSpec) -> str:
+    """The backend a spec will actually use (resolves `auto`)."""
     kind = spec.backend
     if kind == "auto":
         kind = "openai" if spec.api_base else ("vllm" if vllm_available() else "hf")
+    return kind
+
+
+def load_backend(spec: ModelSpec) -> Backend:
+    kind = resolve_kind(spec)
     if kind == "vllm":
         from .vllm_backend import VLLMBackend
         return VLLMBackend(spec)

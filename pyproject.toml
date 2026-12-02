@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "araeval"
-version = "0.2.1"
+version = "0.3.0"
 description = "Generic evaluation runner for Arabic-capable (small) language models"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "datasets>=4.0",
   "pandas>=2.0",
+  "openpyxl>=3.1",
   "pyyaml>=6.0",
   "sacrebleu>=2.4",
   "transformers>=4.57",

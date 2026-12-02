@@ -301,6 +301,141 @@ def test_cache_reused_only_with_same_settings(tmp_path=None):
     assert [r["cluster"] for r in recs] == ["p0", "p0", "p1", "p1", "p2", "p2"]
 
 
+def test_rotate_options():
+    from araeval.tasks.mcq import rotate
+    from araeval.schema import Sample
+    s = Sample(id="1", question="q", context="", choices=["a", "b", "c", "d"], gold=1)
+    r, k = rotate(s, 1)
+    assert k == 1 and r.choices == ["b", "c", "d", "a"] and r.choices[r.gold] == "b"
+    r, k = rotate(Sample(id="2", question="q", context="", choices=["a", "b"], gold={0, 1}), 3)
+    assert k == 1 and r.gold == {0, 1}
+    fixed = Sample(id="3", question="q", context="", choices=["a", "b", "جميع ما سبق"], gold=2)
+    assert rotate(fixed, 1) == (fixed, 0)                      # options that point at the others keep their order
+
+
+def test_repeats_rotate_reuse_and_average(tmp_path=None):
+    import tempfile
+    import araeval.runner as rm
+    from araeval.backends.dummy import DummyBackend
+    from araeval.report import build_report
+    from araeval.runner import Runner
+    out = Path(tmp_path or tempfile.mkdtemp())
+    spec, samples = _capitals()
+    gen = TaskSpec(name="gen", hf_id="-", type="generate", category="Toy", fields={"question": "q", "gold": "a"})
+    gen_samples = to_samples(gen, [(None, {"q": f"س{i}", "a": "42"}) for i in range(4)])
+    n_req = []
+
+    class Counting(DummyBackend):
+        def loglikelihood(self, requests):
+            n_req.append(len(requests))
+            return super().loglikelihood(requests)
+
+    def run(**over):
+        cfg = {"output_dir": str(out), "run_name": "rep", "mcq_mode": "loglik", "mcq_style": "both",
+               "letters": "arabic", **over}
+        r = Runner([ModelSpec(name="dummy", path="-", backend="dummy")], [spec, gen], cfg, log=lambda *_: None)
+        r._data_cache.update({"cap": (samples, []), "gen": (gen_samples, [])})
+        rm.load_backend = lambda m: Counting(m)
+        return r.run()
+
+    run_dir = run(repeats=3)
+    raw = run_dir / "raw" / "dummy"
+    # 6 items x 3 options x 2 formulations in repeat 0; later repeats only re-score the rotated letter prompts
+    assert sum(n_req) == 36 + 18 + 18
+    assert (raw / "cap.r2.metrics.json").exists() and not (raw / "gen.r1.metrics.json").exists()  # zero-shot generate: once
+    assert not list(raw.glob("*.partial.jsonl"))
+    r1 = [json.loads(l) for l in (raw / "cap.r1.samples.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert all(r["shift"] == 1 for r in r1)
+    reps = [json.loads((raw / f).read_text(encoding="utf-8"))["metrics"] for f in
+            ("cap.metrics.json", "cap.r1.metrics.json", "cap.r2.metrics.json")]
+    assert len({m["acc_norm_cloze"] for m in reps}) == 1     # cloze prompts do not show the options
+    rep = build_report(run_dir, print_summary=False)
+    row = {(r["task"], r["metric"]): r for r in rep["results"]}
+    letter = sum(m["acc_letter"] for m in reps) / 3
+    assert abs(row[("cap", "acc_letter")]["value"] - letter) < 1e-9 and row[("cap", "acc")]["n_repeats"] == 3
+    assert abs(row[("cap", "acc")]["value"] - max(letter, reps[0]["acc_norm_cloze"])) < 1e-9
+    n_req.clear()
+    run(repeats=1)                                           # fewer repeats: cached, extra repeat files removed
+    assert sum(n_req) == 0 and not (raw / "cap.r1.metrics.json").exists()
+
+
+def test_base_fewshot_shots():
+    from araeval.tasks.generate import GenerateTask
+    spec = TaskSpec(name="mt", hf_id="-", type="generate", fields={"question": "q", "gold": "a"}, base_fewshot=2,
+                    fewshot_same_group=True, labels={"question": "EN:", "answer": "AR:"})
+    rows = [(None, {"q": f"src{i % 4}", "a": f"t{i}", "g": "EG" if i % 2 else "SA"}) for i in range(12)]
+    spec.group_by = "g"
+    pool = to_samples(spec, rows)
+    base, inst = GenerateTask(spec, {}, is_base=True), GenerateTask(spec, {}, is_base=False)
+    s = pool[1]
+    shots = base.pick_shots(pool, s)
+    assert len(shots) == 2 and all(x.group == s.group and x.question != s.question for x in shots)
+    assert inst.pick_shots(pool, s) == []
+    prompt = base.build_prompt(s, shots)
+    assert prompt.count("EN:") == 3 and prompt.endswith("AR:") and "\nEN:" in base.base_stop()
+
+
+def test_hf_fallback_when_vllm_fails(tmp_path=None):
+    import tempfile
+    import araeval.runner as rm
+    from araeval.backends.dummy import DummyBackend
+    from araeval.runner import Runner
+    spec, samples = _capitals(2)
+    tried = []
+
+    def load(m):
+        tried.append(m.backend)
+        if m.backend != "hf":
+            raise RuntimeError("Engine core initialization failed")
+        return DummyBackend(m)
+
+    rm.load_backend, kind = load, rm.resolve_kind
+    rm.resolve_kind = lambda m: "hf" if m.backend == "hf" else "vllm"
+    try:
+        cfg = {"output_dir": str(Path(tmp_path or tempfile.mkdtemp())), "run_name": "fb", "mcq_mode": "loglik"}
+        r = Runner([ModelSpec(name="m", path="-", backend="auto")], [spec], cfg, log=lambda *_: None)
+        r._data_cache["cap"] = (samples, [])
+        out = r.run()
+    finally:
+        rm.resolve_kind = kind
+    assert tried == ["auto", "hf"]
+    assert json.loads((out / "raw/m/cap.metrics.json").read_text(encoding="utf-8"))["status"] == "ok"
+
+
+def test_leaderboard_grouped_by_category(tmp_path=None):
+    import csv
+    import tempfile
+    import araeval.runner as rm
+    from araeval.backends.dummy import DummyBackend
+    from araeval.report import build_report
+    from araeval.runner import Runner
+    out = Path(tmp_path or tempfile.mkdtemp())
+    mcq, samples = _capitals()
+    mcq.category = "Knowledge"
+    gen = TaskSpec(name="gen", hf_id="-", type="generate", category="Instruction & generation",
+                   fields={"question": "q", "gold": "a"}, base_fewshot=1, fewshot_split="train", metrics=["em"])
+    gs = to_samples(gen, [(None, {"q": f"س{i}", "a": "42"}) for i in range(4)])
+    models = [ModelSpec(name="b", path="-", backend="dummy"), ModelSpec(name="i", path="-", type="instruct", backend="dummy")]
+    r = Runner(models, [mcq, gen], {"output_dir": str(out), "run_name": "lb", "mcq_mode": "loglik"}, log=lambda *_: None)
+    r._data_cache.update({"cap": (samples, []), "gen": (gs, gs)})
+    rm.load_backend = lambda m: DummyBackend(m)
+    run_dir = r.run()
+    build_report(run_dir, print_summary=False)
+    head = list(csv.reader((run_dir / "leaderboard.csv").read_text(encoding="utf-8-sig").splitlines()))[:2]
+    assert head[0][head[1].index("cap")] == "Knowledge" and head[0][head[1].index("gen")] == "Instruction & generation"
+    assert head[0].index("Knowledge") < head[0].index("Instruction & generation")
+    meta = json.loads((run_dir / "raw/b/gen.metrics.json").read_text(encoding="utf-8"))
+    assert meta["num_fewshot"] == 1 and meta["fewshot_base_only"]
+    try:
+        from openpyxl import load_workbook
+    except ImportError:
+        return
+    ws = load_workbook(run_dir / "leaderboard.xlsx").active
+    col = [c.value for c in ws[2]].index("gen") + 1
+    fills = {ws.cell(row=r_, column=1).value: ws.cell(row=r_, column=col).fill.start_color.rgb for r_ in (3, 4)}
+    assert fills["b"].endswith("F8CBAD") and not fills["i"].endswith("F8CBAD")
+
+
 def test_registry_full_suite():
     from araeval.config import load_tasks, select_tasks
     tasks = load_tasks(Path(__file__).resolve().parent.parent / "configs" / "tasks.yaml")

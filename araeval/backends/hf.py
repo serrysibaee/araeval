@@ -78,6 +78,7 @@ class HFBackend(Backend):
     @torch.no_grad()
     def generate(self, prompts, max_new_tokens=256, stop=None):
         self.tokenizer.padding_side = "left"
+        self.tokenizer.truncation_side = "left"     # a too-long prompt loses its start, never the question
         outs = []
         bs = self.spec.batch_size
         for b in range(0, len(prompts), bs):

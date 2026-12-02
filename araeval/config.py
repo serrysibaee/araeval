@@ -112,6 +112,9 @@ DEFAULT_RUN = {
     "allow_judge": False,           # judge tasks call a paid API: must be switched on explicitly
     "judge": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "medium", "concurrency": 8},
     "seed": 1234,
+    "repeats": 1,                   # run each (model, task) n times and report the mean: repeat r uses other few-shot
+                                    # examples and MCQ options rotated by r; tasks whose prompts cannot change run once
+    "hf_fallback": True,            # if vLLM cannot load a model, retry it with the HF backend
 }
 
 

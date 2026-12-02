@@ -35,6 +35,7 @@ class ModelSpec:
     api_key_env: str = "OPENAI_API_KEY"      # openai backend
     system_prompt: str | None = None         # instruct models only
     chat_template_kwargs: dict = field(default_factory=dict)  # e.g. {enable_thinking: false} for Qwen3/3.5
+    gpu_memory_utilization: float = 0.85     # vLLM only: share of GPU memory it reserves
     prompt_suffix: str = ""                   # instruct models only: text appended after the chat template's
                                              # generation prompt, e.g. "</think>" to close a think block that
                                              # reasoning-only templates always open
@@ -53,8 +54,13 @@ class TaskSpec:
     category: str = ""
     configs: Any = None                      # None -> default config; list; "all"; "re:<regex>"
     split: str = "test"
-    fewshot_split: str | None = None
-    num_fewshot: int = 0
+    fewshot_split: str | None = None         # split the few-shot examples come from (may equal `split`)
+    num_fewshot: int = 0                     # examples in every prompt
+    base_fewshot: int | None = None          # base models only: overrides num_fewshot (base models need examples
+                                             # to know the output format; instruct models stay at num_fewshot)
+    fewshot_same_group: bool = False         # take few-shot examples from the item's own group (e.g. language pair)
+    revision: str | None = None              # dataset revision, e.g. refs/convert/parquet for script-only repos
+    labels: dict = field(default_factory=dict)  # generate tasks: prompt labels {context, question, answer}
     fields: dict = field(default_factory=dict)
     filters: dict = field(default_factory=dict)
     preprocess: str | None = None            # name of a function in araeval.preprocessors

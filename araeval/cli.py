@@ -41,12 +41,16 @@ def main(argv=None):
     r.add_argument("--backend", help="override backend for every model (vllm/hf/openai/dummy)")
     r.add_argument("--model-select", help="comma list: model names, sets (core/extended/control), family, tier, type")
     r.add_argument("--model-exclude", help="comma list removed after selection, e.g. edge_total_gt4b")
+    r.add_argument("--repeats", type=int, help="run every (model, task) n times and average (default from config)")
+    r.add_argument("--shard", help="i/n: run every n-th model starting at i (0-based), e.g. 0/3, 1/3, 2/3 on three "
+                                   "GPUs with the same run name")
 
     ms = sub.add_parser("models", help="show which models a config/selection resolves to")
     ms.add_argument("--config")
     ms.add_argument("--models")
     ms.add_argument("--model-select")
     ms.add_argument("--model-exclude")
+    ms.add_argument("--shard")
 
     rep = sub.add_parser("report")
     rep.add_argument("run_dir")
@@ -99,7 +103,7 @@ def main(argv=None):
                 continue
             try:
                 samples, shots = load_task(t, limit=cfg.get("limit") or 50)
-                task = TASK_TYPES[t.type](t, cfg)
+                task = TASK_TYPES[t.type](t, cfg, is_base=True)   # base-model prompt (shows base few-shot)
                 s = samples[0]
                 picked = task.pick_shots(shots, s)
                 if hasattr(task, "formulations"):      # MCQ: one prompt per scored formulation
@@ -121,6 +125,8 @@ def main(argv=None):
             cfg[key] = val
     if a.allow_judge:
         cfg["allow_judge"] = True
+    if a.repeats:
+        cfg["repeats"] = a.repeats
     models = _resolve_models(cfg, a)
     if a.backend:
         for m in models:
@@ -139,6 +145,11 @@ def _resolve_models(cfg, a):
         if val:
             cfg[key] = val
     models = select_models(load_models(cfg["models"]), cfg.get("model_select"), cfg.get("model_exclude"))
+    if getattr(a, "shard", None):
+        i, n = (int(x) for x in a.shard.split("/"))
+        if not 0 <= i < n:
+            sys.exit("--shard i/n needs 0 <= i < n")
+        models = models[i::n]
     if not models:
         sys.exit("model selection matched no models")
     return models

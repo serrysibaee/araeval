@@ -353,14 +353,17 @@ tasks:
   source_name: TyDi QA GoldP (ar)
   hf_id: google-research-datasets/tydiqa
   type: generate
-  category: "Supplementary: reading QA"
+  category: "Instruction & generation"
   configs: [secondary_task]
   split: validation
+  fewshot_split: train
+  base_fewshot: 1                 # base models: 1 worked example (instruct models: zero-shot)
   preprocess: tydiqa_ar
   instruction: "أجب عن السؤال باستخراج الإجابة من النص بأقل عدد من الكلمات."
   metrics: [f1, em]
+  primary_metric: f1
   max_new_tokens: 64
-  tags: [supplementary, reading]
+  tags: [full, reading]
 
 - name: xnli_ar
   source_name: XNLI (ar)
@@ -578,7 +581,7 @@ tasks:
   judge_rubric: aragen_3c3h
   max_new_tokens: 1024
   requires: instruct
-  tags: [full, instruction, judge]
+  tags: [supplementary, instruction, judge]   # judge task: replaced in `full` by TyDi QA and XL-Sum (Dec 2026)
 
 - name: aya_eval_ar
   source_name: Aya Evaluation Suite (ar)
@@ -591,7 +594,7 @@ tasks:
   judge_rubric: reference_1to5
   max_new_tokens: 1024
   requires: instruct
-  tags: [full, instruction, judge]
+  tags: [supplementary, instruction, judge]   # judge task: replaced in `full` by TyDi QA and XL-Sum (Dec 2026)
 
 - name: abbl
   source_name: ABBL (SILMA)
@@ -611,10 +614,13 @@ tasks:
   split: train
   preprocess: wmt_ar
   instruction: "ترجم النص التالي من الإنجليزية إلى العربية، واكتب الترجمة فقط:"
+  fewshot_split: train            # the only split: examples are other segments (never the same English source)
+  base_fewshot: 5                 # base models: 5 example translations (instruct models: zero-shot)
+  fewshot_same_group: true        # examples in the same target variety (Egyptian / Saudi) as the item
+  labels: {question: "الإنجليزية:", answer: "العربية:"}
   metrics: [chrf, bleu]
   primary_metric: chrf
   max_new_tokens: 512
-  requires: instruct
   tags: [full, translation]
 
 - name: arabench_dia_en
@@ -647,18 +653,20 @@ tasks:
   hf_id: csebuetnlp/xlsum
   type: generate
   category: "Instruction & generation"
-  enabled: false
-  disabled_reason: repo still uses a loading script (xlsum.py), which datasets>=4 cannot run
-  configs: [arabic]
+  # the repo only has a loading script (unsupported by datasets>=4); the Hub's parquet conversion has the same data
+  revision: refs/convert/parquet
+  data_files: {test: arabic/test/0000.parquet, validation: arabic/validation/0000.parquet}
   split: test
+  fewshot_split: validation
+  base_fewshot: 1                 # base models: 1 example article + summary (instruct models: zero-shot)
   instruction: "لخّص المقال التالي في جملة أو جملتين:"
-  fields: {question: text, gold: summary}
+  labels: {question: "المقال:", answer: "الملخص:"}
+  fields: {question: text, gold: summary, id: id}
   metrics: [rouge]
   primary_metric: rougeL
   max_new_tokens: 128
-  limit: 1000
-  requires: instruct
-  tags: [summarisation]
+  limit: 1000                     # fixed random 1,000 of the 4,689 test articles (seed 1234)
+  tags: [full, summarisation]
 
 # ---------------------------------------------------------------- Domain: medical & legal
 - name: medarabiq

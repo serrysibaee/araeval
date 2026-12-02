@@ -8,9 +8,14 @@ mode = loglik   : score every option by log-likelihood (works for base and instr
          run config mcq_style: both -> score letter and cloze in one pass and report the better one per
                    model and task (OLMES); letter-only when the options are written inside the question
 mode = generate : the model writes an answer; the letter (or option text) is extracted (metric: acc)
+
+Repeats: repeat r > 0 shows the options rotated by r positions (CircularEval-style), so the gold answer sits under
+different letters and letter-position bias averages out. Items whose options refer to the other options
+("all of the above", "جميع ما سبق") keep their order. Cloze prompts do not show the options, so they do not change.
 """
 from __future__ import annotations
 
+import dataclasses
 import re
 
 from ..metrics import mean_stderr
@@ -22,12 +27,39 @@ def _gold_index(s):
     return s.gold if isinstance(s.gold, int) else min(s.gold)
 
 
+# options that only make sense in their original position
+POSITIONAL = re.compile(r"ما سبق|مما سبق|ما ذكر|مما ذكر|كل ما|جميع ما|جميع الإجابات|جميع الاجابات|كل الإجابات|"
+                        r"كل الاجابات|كلا الخيارين|الخيارين|above|all of the|none of the|both", re.I)
+
+
+def rotate(s, shift: int):
+    """The sample with its options rotated left by `shift` (gold indices follow); (sample, applied shift)."""
+    n = len(s.choices)
+    k = shift % n if n else 0
+    if not k or s.meta.get("choices_in_question") or any(POSITIONAL.search(str(c)) for c in s.choices):
+        return s, 0
+    choices = s.choices[k:] + s.choices[:k]
+    gold = {(g - k) % n for g in s.gold} if isinstance(s.gold, set) else (s.gold - k) % n
+    return dataclasses.replace(s, choices=choices, gold=gold), k
+
+
 class MCQTask(Task):
     @property
     def primary_metric(self):
         if self.cfg.get("mcq_style") == "both":
             return "acc"                      # the better of letter acc and cloze acc_norm
         return self.spec.primary_metric or "acc"
+
+    def mode_for(self, backend_spec, supports_loglik=True) -> str:
+        mode = self.cfg.get("mcq_mode", "loglik")
+        if mode == "auto":
+            mode = "generate" if backend_spec.is_instruct else "loglik"
+        return mode if supports_loglik else "generate"
+
+    def varies_with_repeat(self, mode="loglik") -> bool:
+        """Repeats rotate the options, which changes the prompt whenever the options are listed in it."""
+        shows_options = "letter" in self.formulations(mode) and not self.spec.fields.get("choices_in_question")
+        return super().varies_with_repeat() or shows_options
 
     def formulations(self, mode="loglik") -> list[str]:
         own = "cloze" if self.spec.mcq_style == "choice_text" else "letter"
@@ -97,14 +129,19 @@ class MCQTask(Task):
         return out
 
     def run(self, backend, samples, shots_pool):
-        mode = self.cfg.get("mcq_mode", "loglik")
-        if mode == "auto":
-            mode = "generate" if backend.spec.is_instruct else "loglik"
-        if not backend.supports_loglikelihood:
-            mode = "generate"
+        mode = self.mode_for(backend.spec, backend.supports_loglikelihood)
         forms = self.formulations(mode)
         records = []
         metrics = {"mode": mode}
+        shifts = {}
+        if self.repeat:
+            rotated = []
+            for s in samples:
+                s, k = rotate(s, self.repeat)
+                shifts[s.id] = k
+                rotated.append(s)
+            samples = rotated
+            metrics["rotated_share"] = sum(1 for k in shifts.values() if k) / max(len(samples), 1)
         if mode == "loglik":
             lead = "" if backend.spec.is_instruct and backend.format_prompt("x") != "x" else " "
             reqs, spans = [], []
@@ -124,6 +161,8 @@ class MCQTask(Task):
                     st, k = next(spans)
                     scored = self._score(form, lls[st:st + k], s, golds)
                     rec.update(scored if len(forms) == 1 else {f"{key}_{form}": v for key, v in scored.items()})
+                if self.repeat:
+                    rec["shift"] = shifts[s.id]      # options rotated by this many positions (pred/gold are rotated)
                 records.append(rec)
             if len(forms) > 1:
                 # OLMES: keep the formulation that works better for this model on this task
@@ -146,7 +185,8 @@ class MCQTask(Task):
                     pred = self._extract_by_text(out, s.choices)
                 golds = s.gold if isinstance(s.gold, set) else {s.gold}
                 records.append({"id": s.id, "group": s.group, "pred": pred, "gold": sorted(golds),
-                                "acc": float(pred in golds), "output": out, "unparsed": pred is None})
+                                "acc": float(pred in golds), "output": out, "unparsed": pred is None,
+                                **({"shift": shifts[s.id]} if self.repeat else {})})
         for key in sorted({k for r in records for k in r if k.startswith("acc")}):
             metrics[key], metrics[key + "_stderr"] = mean_stderr([r[key] for r in records if key in r])
         if mode == "generate":

@@ -1,5 +1,8 @@
 """Per-(model, task) checkpoint: model answers are appended to a .partial.jsonl after every chunk,
-so a stopped task resumes where it left off. Also drives the per-task progress bar."""
+so a stopped task resumes where it left off. Also drives the per-task progress bar.
+
+`reuse` lists other checkpoint files that are read but never written: a repeat reads the answers of repeat 0, so
+requests that are identical in every repeat (cloze prompts, which do not show the options) are not recomputed."""
 from __future__ import annotations
 
 import json
@@ -15,18 +18,24 @@ CHUNK = 256  # requests per model call; smaller = finer resume/progress, larger 
 class CheckpointedBackend:
     """Wraps a loaded backend for one task: skips requests already answered, runs the rest in chunks."""
 
-    def __init__(self, backend, path: Path, desc: str):
+    def __init__(self, backend, path: Path, desc: str, reuse: list[Path] | None = None):
         self.backend, self.path, self.desc = backend, Path(path), desc
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.done: dict[str, object] = {}
+        for extra in reuse or []:
+            if Path(extra).exists():
+                self._read(Path(extra).read_text(encoding="utf-8"))
         text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        self._read(text)
+        self._torn = bool(text) and not text.endswith("\n")
+
+    def _read(self, text: str):
         for line in text.splitlines():
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:  # half-written last line from a hard kill
                 continue
             self.done[r["k"]] = r["v"]
-        self._torn = bool(text) and not text.endswith("\n")
 
     def __getattr__(self, name):  # spec, format_prompt, supports_loglikelihood, ... come from the real backend
         return getattr(self.backend, name)

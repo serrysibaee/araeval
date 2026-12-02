@@ -142,9 +142,10 @@ def _load_rows(task: TaskSpec, split: str) -> list[tuple[str | None, dict]]:
     out = []
     for cfg in resolve_configs(task):
         if task.data_files:                    # load only the listed files (skips splits that fail to build)
-            ds = load_dataset(task.hf_id, data_files={split: task.data_files[split]}, split=split)
+            ds = load_dataset(task.hf_id, data_files={split: task.data_files[split]}, split=split,
+                              revision=task.revision)
         else:
-            ds = load_dataset(task.hf_id, cfg, split=split, **_trc(task))
+            ds = load_dataset(task.hf_id, cfg, split=split, revision=task.revision, **_trc(task))
         out.extend((cfg, {**r, "_row": j}) for j, r in enumerate(ds))
     return out
 
@@ -202,13 +203,15 @@ def to_samples(task: TaskSpec, rows: list[tuple[str | None, dict]]) -> list[Samp
 def load_task(task: TaskSpec, limit: int | None = None, seed: int = 1234) -> tuple[list[Sample], list[Sample]]:
     """Returns (eval samples, few-shot pool). Sampling under a limit is deterministic."""
     samples = to_samples(task, _load_rows(task, task.split))
+    shots: list[Sample] = []
+    if (task.num_fewshot or task.base_fewshot) and task.fewshot_split:
+        # same split as the test items: the whole split is the pool, and pick_shots never uses the item itself
+        # (or another item with the same input / cluster)
+        shots = list(samples) if task.fewshot_split == task.split else to_samples(task, _load_rows(task, task.fewshot_split))
     lim = limit or task.limit
     if lim and len(samples) > lim:
         rng = random.Random(seed)
         samples = sorted(rng.sample(samples, lim), key=lambda s: s.id)
-    shots: list[Sample] = []
-    if task.num_fewshot and task.fewshot_split:
-        shots = to_samples(task, _load_rows(task, task.fewshot_split))
     return samples, shots
 
 

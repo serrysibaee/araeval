@@ -1,8 +1,6 @@
 ﻿family,size,model_id,type,arabic_category,set,release,total_params,edge_total_gt4b,gated,architecture,native_ctx,arabic_evidence,options
 Jais 3,0.9B,inception42/Jais-3-0.9B,instruct,Arabic-specific,core,2026-09,1078285824,False,False,K2HorizonForCausalLM,131072,Arabic-centric family (IFM),"{""trust_remote_code"": true}"
 Jais 3,3.7B,inception42/Jais-3-3.7B,instruct,Arabic-specific,core,2026-09,5058255360,True,False,K2HorizonForCausalLM,524288,Arabic-centric family (IFM),"{""trust_remote_code"": true}"
-NileChat,3B,UBC-NLP/NileChat-3B-Base,base,Arabic-specific,core,2025-05,3397103616,False,auto,Qwen2ForCausalLM,32768,Egyptian & Moroccan Arabic LLM,{}
-NileChat,3B,UBC-NLP/NileChat-3B,instruct,Arabic-specific,core,2025-05,3397103616,False,auto,Qwen2ForCausalLM,32768,Egyptian & Moroccan Arabic LLM,{}
 Hala,350M,hammh0a/Hala-350M,instruct,Arabic-specific,core,2025-09,354483968,False,False,Lfm2ForCausalLM,128000,Arabic-centric instruction models (Hala tech report),{}
 Hala,700M,hammh0a/Hala-700M,instruct,Arabic-specific,core,2025-09,742489344,False,False,Lfm2ForCausalLM,128000,Arabic-centric instruction models (Hala tech report),{}
 Hala,1.2B,hammh0a/Hala-1.2B,instruct,Arabic-specific,core,2025-09,1170340608,False,False,Lfm2ForCausalLM,128000,Arabic-centric instruction models (Hala tech report),{}
