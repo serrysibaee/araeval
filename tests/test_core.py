@@ -224,9 +224,10 @@ def test_chat_prompt_bos_and_suffix():
 
 def test_chat_format_in_instruct_fingerprint_only():
     """The chat-format version invalidates cached instruct results; base settings (and fingerprints) are unchanged."""
+    import tempfile
     from araslm_eval.runner import Runner, CHAT_FORMAT, MODEL_RESULT_KEYS
     spec, _ = _capitals()
-    r = Runner([], [spec], {"output_dir": ".", "run_name": "x"}, log=lambda *_: None)
+    r = Runner([], [spec], {"output_dir": tempfile.mkdtemp(), "run_name": "x"}, log=lambda *_: None)
     base = r._settings(ModelSpec(name="b", path="-", chat_template_kwargs={"enable_thinking": False}), spec)
     inst = r._settings(ModelSpec(name="i", path="-", type="instruct", prompt_suffix="</think>"), spec)
     assert set(base["model"]) == set(MODEL_RESULT_KEYS)
