@@ -9,6 +9,7 @@ Outputs (in the run directory):
   leaderboard.csv    the same table; two header rows (category, dataset)
   results_long.csv   one row per model × task × metric (value, stderr, repeat_std, n_repeats, shots, ...)
   by_group.csv       per-group breakdown (subject / dialect / config) of the primary metric
+  intervals*.csv     95% bootstrap intervals of scores and ranks; pairwise.csv: differences between models (stats.py)
   task_status.csv    status of every model × task (ok / skipped / error + reason)
   report.json        everything above in one machine-readable file, plus run metadata
 """
@@ -46,13 +47,30 @@ def _to100(metric: str, v):
     return float(v) if metric in SCALE_100 else 100.0 * float(v)
 
 
+REGISTRY = Path(__file__).resolve().parent.parent / "configs" / "tasks.yaml"
+
+
 def _task_order() -> list[str]:
     """Registry order of tasks (configs/tasks.yaml), used to order datasets inside a category."""
-    try:
-        from .config import load_tasks
-        return [t.name for t in load_tasks(Path(__file__).resolve().parent.parent / "configs" / "tasks.yaml")]
-    except Exception:
+    from .config import load_tasks
+    return [t.name for t in load_tasks(REGISTRY)] if REGISTRY.exists() else []
+
+
+def _records(m: dict, drop: set) -> list[dict]:
+    if not m["_samples"].exists():
         return []
+    with m["_samples"].open(encoding="utf-8") as f:
+        return [r for r in (json.loads(line) for line in f if line.strip()) if r.get("id") not in drop]
+
+
+def _without_excluded(m: dict, records: list[dict]) -> None:
+    """Replace the metrics of one result by their means over the kept items (`exclude_items`)."""
+    from .metrics import mean_stderr
+    for k in [k for k in m["metrics"] if k + "_stderr" in m["metrics"]]:
+        vals = [r[k] for r in records if isinstance(r.get(k), (int, float))]
+        if vals:
+            m["metrics"][k], m["metrics"][k + "_stderr"] = mean_stderr(vals)
+    m["n"] = len(records)
 
 
 def _aggregate(oks: list[dict]) -> tuple[dict, dict]:
@@ -82,8 +100,13 @@ def _aggregate(oks: list[dict]) -> tuple[dict, dict]:
     return agg, spread
 
 
-def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool = True) -> dict:
+def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool = True, intervals: bool = True,
+                 n_boot: int = 1000, exclude: dict[str, set] | None = None) -> dict:
+    """exclude: {task: item ids} left out of the scores (default: the registry's `exclude_items` files)."""
     run_dir = Path(run_dir)
+    if exclude is None:
+        from .config import load_exclusions
+        exclude = load_exclusions(REGISTRY) if REGISTRY.exists() else {}
     files = sorted((run_dir / "raw").rglob("*.metrics.json"))
     if not files:
         raise SystemExit(f"no results under {run_dir/'raw'}")
@@ -116,6 +139,11 @@ def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool
                 envs[json.dumps(key, sort_keys=True)] = key
         if not oks:
             continue
+        drop = exclude.get(task, set())
+        for m in oks:
+            m["_records"] = _records(m, drop)
+            if drop and m["_records"]:
+                _without_excluded(m, m["_records"])
         agg, spread = _aggregate(oks)
         pm = first["primary_metric"]
         shots_info[(model, task)] = (first.get("num_fewshot", 0), bool(first.get("fewshot_base_only")))
@@ -138,11 +166,8 @@ def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool
             if "acc_letter" in agg and pm == "acc" else pm
         per_group = defaultdict(list)
         for m in oks:
-            if not m["_samples"].exists():
-                continue
             vals = defaultdict(list)
-            for line in m["_samples"].open(encoding="utf-8"):
-                r = json.loads(line)
+            for r in m.pop("_records"):
                 if r.get("group") and isinstance(r.get(gkey), (int, float)):
                     vals[r["group"]].append(r[gkey])
             for g, v in vals.items():
@@ -167,7 +192,7 @@ def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool
             print("note: install openpyxl for leaderboard.xlsx (pip install openpyxl)")
 
     report = {
-        "araeval_version": __version__,
+        "araslm_eval_version": __version__,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "python": platform.python_version(),
         "environments": list(envs.values()),    # distinct software/hardware stacks the results came from
@@ -182,6 +207,12 @@ def build_report(run_dir: Path, run_cfg: dict | None = None, print_summary: bool
         "groups": group_rows,
         "status": status_rows,
     }
+    ci = None
+    if intervals:
+        from .stats import write_intervals
+        ci = write_intervals(run_dir, exclude, n_boot=n_boot)
+        report["intervals"] = [] if ci is None else ci.round(3).to_dict("records")
+    report["excluded_items"] = {t: len(v) for t, v in exclude.items() if any(k[1] == t for k in by_pair)}
     run_dir.joinpath("report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
     if print_summary:

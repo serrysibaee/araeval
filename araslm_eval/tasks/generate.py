@@ -46,7 +46,9 @@ class GenerateTask(Task):
     def run(self, backend, samples, shots_pool):
         qa = bool(self.n_shots) or not backend.spec.is_instruct
         prompts = [backend.format_prompt(self.build_prompt(s, self.pick_shots(shots_pool, s), qa=qa)) for s in samples]
-        stop = None if backend.spec.is_instruct else self.base_stop()
+        # labelled prompts (base models, and few-shot prompts for any model) stop at the next example label;
+        # without it, instruct models that continue the few-shot pattern get their invented example scored
+        stop = self.base_stop() if qa else None
         outs = backend.generate(prompts, max_new_tokens=self.spec.max_new_tokens, stop=stop)
         outs = [o.strip() for o in outs]
         names = self.spec.metrics or ["em"]

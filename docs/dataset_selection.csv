@@ -30,7 +30,7 @@ ARCD,arcd,supplementary,,A,WANLP 2019,pass,pass,pass,pass,native,MSA,702,F1 (tok
 TyDi QA GoldP (ar),tydiqa_goldp_ar,selected,Instruction & generation,A,TACL 2020,pass,pass,pass,pass,native,MSA,921,F1,replaces a judge task (Dec 2026): native extractive QA scored against references,native
 XNLI (ar),xnli_ar,supplementary,Reasoning,A,EMNLP 2018,pass,pass,pass,pass,translated,MSA,7500,Accuracy,passes; skill 'nli' not needed for six-category coverage,professionally translated
 XStoryCloze (ar),xstorycloze_ar,selected,Reasoning,A,EMNLP 2022 (XGLM),pass,pass,pass,pass,translated,MSA,1511,Accuracy,passes G1-G4; preferred in its skill cluster,professionally translated
-ArabicSense,arabicsense,selected,Reasoning,B,arXiv 2501.00283,pass,pass,pass,pass,native,MSA,848,"Accuracy (tasks A, B)",passes G1-G4; preferred in its skill cluster,native commonsense validation
+ArabicSense,arabicsense,selected,Reasoning,A,WACL 2025 (ArabicSense),pass,pass,pass,pass,native,MSA,848,"Accuracy (tasks A, B)",passes G1-G4; preferred in its skill cluster,native commonsense validation
 MadinahQA,madinahqa,selected,Linguistic competence,C,OALL v2 / HELM Arabic task (no standalone paper),pass (C exception),pass,pass,pass,native,MSA,983,Accuracy,only native grammar/language-course MCQ set with an answer key,native Arabic-course grammar & language items
 AraLingBench,aralingbench,selected,Linguistic competence,A,AbjadNLP 2026,pass,pass,pass,pass,native,MSA,150,Accuracy,passes G1-G4; preferred in its skill cluster,150 expert-written items
 Nahw-MCQ,nahw_mcq,excluded,Linguistic competence,A,EACL 2026 (Nahw),pass,fail,fail,pass,native,MSA,5000,Accuracy,G2 quality; G3 usable - Hub release has no answer key - answer key assumed (option A),Hub release has no answer key

@@ -1,16 +1,16 @@
 # How the ≤ 4B Arabic models are evaluated
 
-*araeval 0.3.0, December 2026. The selection is explained in `full_eval_selection.md`, and the background on evaluation practice is in `slm_eval_practices.md`.*
+*AraSLM-Eval 0.4.0, December 2026. The selection is explained in `full_eval_selection.md`, and the background on evaluation practice is in `slm_eval_practices.md`.*
 
-The suite has 20 datasets in six categories, 70,163 items per model. It covers 61 models: 59 core and 2 Llama controls. Every model is scored the same way. The main differences are between base and instruct models, and they are listed below.
+The suite has 20 datasets in six categories, 68,748 items per model. The study covers 60 models: 59 core and one Llama control (the second control, Llama-3.2-3B, could not be loaded). Every model is scored the same way. The main differences are between base and instruct models, and they are listed below.
 
 ## The datasets
 
 | Category | Dataset | What it tests | Items | Score | Base | Instruct |
 |---|---|---|---|---|---|---|
-| **Knowledge** | ArabicMMLU (verified) | school and university exams | 13,690 | accuracy | 0-shot | 0-shot |
+| **Knowledge** | ArabicMMLU (verified) | school and university exams | 12,275 | accuracy | 0-shot | 0-shot |
 | | INCLUDE (ar) | regional professional exams | 552 | accuracy | 0-shot | 0-shot |
-| | 3LM STEM | native science and maths questions | 2,608 | accuracy | 0-shot | 0-shot |
+| | 3LM STEM | science and maths questions (865 native, 1,743 synthetic) | 2,608 | accuracy | 0-shot | 0-shot |
 | **Culture & dialects** | ArabCulture | everyday culture in 13 countries | 3,444 | accuracy | 0-shot | 0-shot |
 | | Dialectal MMLU | the same questions in 5 dialects | 15,675 | accuracy | 0-shot | 0-shot |
 | | AraDiCE-PIQA | physical commonsense (Egyptian, Levantine, MSA) | 5,514 | accuracy | 0-shot | 0-shot |
@@ -32,11 +32,12 @@ The suite has 20 datasets in six categories, 70,163 items per model. It covers 6
 The bold shot counts are base-model few-shot results, coloured orange in `leaderboard.xlsx`.
 
 - **Replacements for the judge tasks (December 2026).** TyDi QA and XL-Sum took the places of AraGen and Aya. Those two needed a paid LLM judge; they're still registered as supplementary tasks.
+- **ArabicMMLU** leaves out 1,415 questions that MadinahQA (919) or INCLUDE (498) also contain, so each question counts once. The list is in `configs/exclude/arabicmmlu_verified.json`. The model still answers them; `report` leaves them out of every score.
 - **XL-Sum** uses a fixed random sample of 1,000 of its 4,689 test articles.
 
 ## How each kind of task is scored
 
-**Multiple choice (16 tasks)** is scored by log-likelihood, with no text generation. Every answer option is scored in two ways:
+**Multiple choice (15 tasks)** is scored by log-likelihood, with no text generation. Every answer option is scored in two ways:
 - **Letter:** the options are listed and the model scores the letters أ ب ج د.
 - **Cloze:** the options are hidden and the model scores each option's text, normalised by its length.
 
@@ -47,6 +48,8 @@ The task score is the better of the two for that model and task. This is the OLM
 - **chrF++** for WMT, at corpus level, using sacrebleu;
 - **ROUGE-L** for XL-Sum, on normalised whitespace tokens, without a stemmer;
 - **the final number** for GSM8K.
+
+Prompts with labelled examples stop at the next example label (`السؤال:`) for every model. Before version 0.4.0, instruct models had no such stop, and a model that went on to invent another example had the invented answer scored. `rescore <run>` corrects such runs from their stored outputs.
 
 **Arabic IFEval** checks the response against 23 rule checkers, including Arabic-specific ones. It's scored for instruct models only, because base models aren't trained to follow instructions.
 
@@ -66,6 +69,15 @@ A task whose prompt is the same in every repeat runs once, because a rerun would
 - `n_repeats`: how many repeats were averaged;
 - `repeat_std`: the spread between repeats;
 - `stderr`: the item-level standard error.
+
+## Confidence intervals
+
+`report` resamples the items of every dataset 1,000 times and recomputes all scores (`araslm_eval/stats.py`). All models are scored on the same resample, and items that share a passage or source question (Belebele, AraDiCE-PIQA, Dialectal MMLU) are resampled together.
+- `intervals.csv`: overall score and rank of each model with 95% intervals;
+- `intervals_by_task.csv`: the same per dataset;
+- `pairwise.csv`: the difference between every two models; it is significant when its interval excludes zero.
+
+The intervals describe the choice of items only. They don't cover prompt wording, sampling or hardware.
 
 ## Reading the leaderboard
 

@@ -63,7 +63,7 @@ class TaskSpec:
     labels: dict = field(default_factory=dict)  # generate tasks: prompt labels {context, question, answer}
     fields: dict = field(default_factory=dict)
     filters: dict = field(default_factory=dict)
-    preprocess: str | None = None            # name of a function in araeval.preprocessors
+    preprocess: str | None = None            # name of a function in araslm_eval.preprocessors
     group_by: str | None = None              # column name, or "config"
     limit: int | None = None                 # cap items (also settable per run)
     instruction: str | None = None           # task-specific instruction prepended to every prompt
@@ -72,10 +72,12 @@ class TaskSpec:
     primary_metric: str | None = None
     max_new_tokens: int = 256
     requires: str | None = None              # "instruct" -> skipped for base models
-    judge_rubric: str | None = None          # judge tasks: name of a rubric in araeval.judges.rubrics
+    judge_rubric: str | None = None          # judge tasks: name of a rubric in araslm_eval.judges.rubrics
     enabled: bool = True
     disabled_reason: str = ""
     needs_check: str = ""                    # mapping caveat shown in reports
+    exclude_items: str | None = None         # JSON file (next to the registry) with item ids left out of every
+                                             # score, e.g. questions that another dataset of the suite contains
     trust_remote_code: bool = False
     tags: list = field(default_factory=list)  # e.g. [core, dialect, linguistic] for selection
     data_files: dict | None = None           # {split: "path/in/repo.parquet"} to bypass broken splits

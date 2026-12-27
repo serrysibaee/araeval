@@ -23,7 +23,8 @@ from .judges.common import JudgeCache, make_judge
 from .schema import ModelSpec, TaskSpec
 from .tasks import TASK_TYPES
 
-TASK_DESCRIPTIVE = {"category", "tags", "source_name", "needs_check", "enabled", "disabled_reason"}
+# fields that do not change model answers; exclude_items is applied when scores are aggregated (report, stats)
+TASK_DESCRIPTIVE = {"category", "tags", "source_name", "needs_check", "enabled", "disabled_reason", "exclude_items"}
 MODEL_RESULT_KEYS = ("path", "type", "backend", "dtype", "max_model_len", "revision", "load_in_4bit",
                      "system_prompt", "chat_template_kwargs")
 MCQ_RUN_KEYS = ("letters", "mcq_mode", "mcq_style", "mcq_max_new_tokens")

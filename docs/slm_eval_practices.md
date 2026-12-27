@@ -107,16 +107,16 @@ ArabicMMLU's result shows the trade-off: few-shot helps base models, but can hur
 
 ## 4. What this means for our ≤ 4B Arabic study
 
-Today araeval does the following:
+Version 0.1 did the following:
 - **Scoring:** greedy decoding; MCQ scored by log-likelihood; thinking off.
 - **Formulation:** 15 of the 17 MCQ tasks use letter scoring (MCF), and only AraDiCE-PIQA and XStoryCloze use cloze.
 - **Shots:** everything is 0-shot except Arabic GSM8K, which is 5-shot.
 - **Few-shot draw:** keyed to task + item id, so there is exactly one fixed draw.
 - **Statistics:** standard errors are stored per metric.
 
-*Update, 16 Nov 2026 (araeval 0.2.0):* four changes are now in araeval. The full-run config sets `mcq_style: both`, which scores both formulations and keeps the better. Each result records its environment. Cluster keys are stored for Belebele, Dialectal-MMLU and AraDiCE-PIQA. Cached results are reused only when their settings match. Few-shot seeds and the report additions (confidence intervals, chance-adjusted averages, paired tests) are still to do.
+*Update, 16 Nov 2026 (version 0.2.0):* four changes are now in the library. The full-run config sets `mcq_style: both`, which scores both formulations and keeps the better. Each result records its environment. Cluster keys are stored for Belebele, Dialectal-MMLU and AraDiCE-PIQA. Cached results are reused only when their settings match. Few-shot seeds and the report additions (confidence intervals, chance-adjusted averages, paired tests) are still to do.
 
-| Topic | Common practice | araeval now | Suggested change |
+| Topic | Common practice | version 0.1 | Suggested change |
 |---|---|---|---|
 | **MCQ formulation** | Use cloze for small models; OLMES runs both and keeps the better | letter (MCF) on 15 of 17 MCQ tasks, set per task in `tasks.yaml` | Run both `letter` and `choice_text` and report the better per model and task (OLMES rule), with both in the appendix. **This matters most for us:** sub-1B and base models may sit at chance under MCF. It needs a run-level `mcq_style` switch. |
 | **Main shot setting** | Arabic leaderboards: 0-shot; instruct models: 0-shot | 0-shot (GSM8K 5-shot) | Keep 0-shot as the main table. It is the only setting all 20 tasks support, and it doesn't penalise instruct models. |
@@ -125,7 +125,7 @@ Today araeval does the following:
 | **Decoding** | Greedy for the main eval; sampling with several samples for thinking models | greedy, thinking off | Keep it, so no decoding seeds are needed. If a reasoning track is added later, use each model card's sampling settings with ≥ 3 samples (≥ 10 on sets under ~500 items). |
 | **Error bars** | 95% CI; clustered SE; paired tests | stderr stored | Print ±1.96·SE. Cluster Belebele by passage and Dialectal-MMLU by question (same question in 5 dialects). Use paired tests for any "model A beats B" claim. |
 | **Averaging across tasks** | Rescale against the random baseline before averaging (Open LLM Leaderboard v2) | unweighted mean of raw scores | Rescale each task as (score − chance) / (1 − chance) before averaging, because tasks have 2 to 4+ options. |
-| **Reproducibility** | Fixed stack; log versions | logs Python + araeval versions | Also log vLLM, torch and transformers versions, GPU, dtype and batch size, and keep them fixed for the whole study. Re-run one model twice to measure hardware noise. |
+| **Reproducibility** | Fixed stack; log versions | logs Python and library versions | Also log vLLM, torch and transformers versions, GPU, dtype and batch size, and keep them fixed for the whole study. Re-run one model twice to measure hardware noise. |
 | **Efficiency** | SLM surveys report memory, latency and throughput | not measured | Optional: log parameter count, peak GPU memory and tokens/s per model. |
 
 ### How precise each task is (95% CI half-width, worst case p = 0.5)
@@ -137,7 +137,7 @@ Today araeval does the following:
 | ±3–3.5 | ArabicSense (848), MadinahQA (977) |
 | ±2.5–2.7 | Arabic GSM8K (1,306), XStoryCloze (1,511) |
 | ±1.2–1.9 | 3LM (2,608), ArabCulture (3,444), Belebele\* (5,400), AraDiCE-PIQA (5,514), Fann-or-Flop (6,754), GATmath (6,818) |
-| < ±1 | ArabicMMLU (13,690), Dialectal-MMLU\* (15,675) |
+| < ±1 | ArabicMMLU (12,275), Dialectal-MMLU\* (15,675) |
 
 \* The true interval is wider, because items are clustered (by passage, or the same question in five dialects).
 

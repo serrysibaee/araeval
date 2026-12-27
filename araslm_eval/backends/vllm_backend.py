@@ -48,7 +48,7 @@ class VLLMBackend(Backend):
         # prompts that would not fit (vLLM rejects prompt + max_new_tokens > max_model_len)
         room = max(self.max_len - max_new_tokens, 16)
         prompts = [{"prompt_token_ids": self.with_bos(self._encode(p))[-room:]} for p in prompts]
-        res = self.llm.generate(prompts, sp, use_tqdm=False)  # araeval draws its own per-task bar
+        res = self.llm.generate(prompts, sp, use_tqdm=False)  # the runner draws its own per-task bar
         return [truncate_at_stop(r.outputs[0].text, stop) for r in res]
 
     def describe(self):

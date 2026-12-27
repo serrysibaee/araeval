@@ -19,7 +19,7 @@ def _version(pkg: str) -> str | None:
 @lru_cache(maxsize=1)
 def software() -> dict:
     from . import __version__
-    out = {"araeval": __version__, "python": platform.python_version(), "platform": platform.platform()}
+    out = {"araslm_eval": __version__, "python": platform.python_version(), "platform": platform.platform()}
     out.update({p: _version(p) for p in PACKAGES})
     try:
         import torch

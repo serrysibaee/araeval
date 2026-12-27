@@ -1,7 +1,8 @@
-"""Command line: python -m araeval <command>
+"""Command line: python -m araslm_eval <command>
 
   run       evaluate models × tasks and write the report
-  report    rebuild the report from an existing run directory
+  report    rebuild the report and the bootstrap intervals from an existing run directory
+  rescore   apply the current scoring rules to the stored outputs of a run (no model needed)
   list      show the task registry (name, type, category, enabled)
   check     load every selected task and print one rendered prompt (no model needed)
 """
@@ -26,7 +27,7 @@ def _common(p):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="araeval")
+    ap = argparse.ArgumentParser(prog="araslm-eval")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run")
@@ -54,6 +55,11 @@ def main(argv=None):
 
     rep = sub.add_parser("report")
     rep.add_argument("run_dir")
+    rep.add_argument("--no-intervals", action="store_true", help="skip the bootstrap (faster)")
+    rep.add_argument("--n-boot", type=int, default=1000, help="bootstrap resamples (default 1000)")
+
+    rs = sub.add_parser("rescore")
+    rs.add_argument("run_dir")
 
     ls = sub.add_parser("list")
     ls.add_argument("--tasks", default=str(HERE / "configs" / "tasks.yaml"))
@@ -64,7 +70,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     if a.cmd == "report":
-        build_report(Path(a.run_dir))
+        build_report(Path(a.run_dir), intervals=not a.no_intervals, n_boot=a.n_boot)
+        return
+
+    if a.cmd == "rescore":
+        from .rescore import rescore_run
+        rescore_run(Path(a.run_dir))
         return
 
     if a.cmd == "models":

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import json
 import re
 from pathlib import Path
 
@@ -65,6 +66,13 @@ def load_tasks(path: str | Path) -> list[TaskSpec]:
     if dup:
         raise ValueError(f"duplicate task names: {sorted(dup)}")
     return out
+
+
+def load_exclusions(registry: str | Path) -> dict[str, set]:
+    """{task name: item ids left out of its scores} from the `exclude_items` files of a task registry."""
+    base = Path(registry).parent
+    return {t.name: set(json.loads((base / t.exclude_items).read_text(encoding="utf-8"))["ids"])
+            for t in load_tasks(registry) if t.exclude_items}
 
 
 def select_tasks(tasks: list[TaskSpec], select) -> list[TaskSpec]:

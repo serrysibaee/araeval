@@ -1,4 +1,4 @@
-# Example run config: python -m araeval run --config configs/run_example.yaml
+# Example run config: python -m araslm_eval run --config configs/run_example.yaml
 run_name: slm_core_2026-10
 output_dir: results
 models: configs/models.yaml          # .yaml, .csv (e.g. slm_candidates.csv) or .txt (one HF id per line)

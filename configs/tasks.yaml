@@ -1,4 +1,4 @@
-# araeval task registry: one entry per evaluation task.
+# AraSLM-Eval task registry: one entry per evaluation task.
 # Field mappings use the real Hub column names (checked via the datasets-server API).
 # tags: full = the selected suite for the <=4B study (20 tasks, six categories; see docs/full_eval_selection.md)
 #       supplementary = passes the quality gates but redundant or outside the six categories
@@ -29,6 +29,7 @@ tasks:
   fewshot_split: dev
   fields: {question: Question, context: Context, choices: [Option 1, Option 2, Option 3, Option 4, Option 5], answer: Answer Key, answer_format: letter}
   group_by: Subject
+  exclude_items: exclude/arabicmmlu_verified.json   # 1,415 questions shared with INCLUDE / MadinahQA
   tags: [full, knowledge]
 
 - name: arabic_exams

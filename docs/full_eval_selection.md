@@ -2,16 +2,16 @@
 
 *Compiled 11 November 2026, updated 2 December 2026 (judge tasks replaced, NileChat removed). Hub metadata checked on 11 November.*
 
-**Result:** 20 datasets covering six categories (70,163 items per model), none of which needs an LLM judge, and 130 verified checkpoints from 41 model families. Of these, 59 are the latest-generation "core" set and 2 are controls without official Arabic support. How each dataset is scored is summarised in `evaluation_guide.md`.
+**Result:** 20 datasets covering six categories (68,748 items per model), none of which needs an LLM judge, and 130 verified checkpoints from 41 model families. Of these, 59 are the latest-generation "core" set and 2 are controls without official Arabic support; one control, Llama-3.2-3B, could not be loaded, so the study reports 60 models. How each dataset is scored is summarised in `evaluation_guide.md`.
 
 | | Datasets | Models |
 |---|---|---|
 | Selected | 20 tasks (`tags: full` in `configs/tasks.yaml`) | 59 core + 2 control (`model_select: [core, control]`) |
 | Kept, not in the main run | 14 supplementary tasks | 69 extended (earlier generations) |
-| Excluded, with reasons | 44 rows | — |
+| Excluded, with reasons | 43 rows | — |
 | Decision files | `docs/dataset_selection.csv` | `docs/models_le4b.csv` |
 
-To run it: `python -m araeval run --config configs/run_full_le4b.yaml` (3 repeats; `--shard 0/3` etc. splits the models over GPUs).
+To run it: `python -m araslm_eval run --config configs/run_full_le4b.yaml` (3 repeats; `--shard 0/3` etc. splits the models over GPUs).
 
 ## Assumptions
 
@@ -25,9 +25,9 @@ To run it: `python -m araeval run --config configs/run_full_le4b.yaml` (3 repeat
 
 | Gate | Passes when |
 |---|---|
-| **G1 Published** | Tier **A** peer-reviewed venue, or **B** an arXiv paper or technical report describing the data. Tier **C** (a verified or translated copy of a published benchmark, or a dataset documented only by a leaderboard) passes only when no A/B dataset covers that skill. The exception is written into the decision table. |
-| **G2 Quality** | Native Arabic, human-translated or post-edited, or quality-verified. Fails on unverified machine translation, LLM-generated labels, or a missing answer key. |
-| **G3 Usable** | On the Hub with an answer key, mapped and loaded by `araeval check`, and scored with the metric the paper uses. |
+| **G1 Published** | Tier **A** peer-reviewed venue, or **B** an arXiv paper or technical report describing the data. Tier **C** (a verified or translated copy of a published benchmark, or a dataset documented only by a leaderboard) passes only when no A/B candidate covers that skill. The exception is written into the decision table. |
+| **G2 Quality** | Native Arabic, human-translated or post-edited, or quality-verified. Fails on unverified machine translation, LLM-generated items that no human reviewed, or a missing answer key. |
+| **G3 Usable** | On the Hub with an answer key, mapped and loaded by `check`, and scored with the metric the paper uses. |
 | **G4 Suitable for ≤ 4B** | Not near chance for small models (rules out 10-option MMLU-ProX), and fits in a 4K-token context. |
 | **One per skill** | Preference order: higher tier, then native over translated, then newer or verified, then larger. |
 
@@ -35,22 +35,22 @@ To run it: `python -m araeval run --config configs/run_full_le4b.yaml` (3 repeat
 
 | Category | Dataset | Items | Tier: source | Data | Metric |
 |---|---|---|---|---|---|
-| **Knowledge** | ArabicMMLU (verified) | 13,690 | C: IFM-verified copy of ArabicMMLU (Findings ACL 2024) | native exams | acc |
+| **Knowledge** | ArabicMMLU (verified) | 12,275 (of 13,690; 1,415 also in INCLUDE or MadinahQA) | C: copy of ArabicMMLU (Findings ACL 2024) filtered by three LLM judges (Jais 3 report) | native exams | acc |
 | | INCLUDE (Arabic) | 552 | A: ICLR 2025 | native regional exams | acc |
-| | 3LM STEM | 2,608 | B: arXiv 2507.15850 | native STEM | acc |
+| | 3LM STEM | 2,608 | B: arXiv 2507.15850 | STEM, 865 native and 1,743 synthetic | acc |
 | **Culture & dialects** | ArabCulture | 3,444 | A: ACL 2025 | native, 13 countries | acc |
 | | Dialectal Arabic MMLU | 15,675 | A: LREC 2026 | human-translated, 5 dialects (3,135 questions × EGY, KSA, MAG, SYR, UAE) | acc |
 | | AraDiCE-PIQA | 5,514 | A: COLING 2025 | post-edited (Egyptian, Levantine, MSA) | acc / acc_norm |
 | | Belebele (MSA + 5 dialects) | 5,400 | A: ACL 2024 | human-translated | acc |
-| **Linguistic competence** | MadinahQA | 977 | C: OALL v2 / HELM Arabic task | native grammar & language | acc |
+| **Linguistic competence** | MadinahQA | 977 | C: OALL v2 / HELM Arabic task | the two Arabic-language subjects of ArabicMMLU | acc |
 | | AraLingBench | 149 | A: AbjadNLP 2026 | expert-written | acc |
 | | Fann-or-Flop MCQ | 6,754 | C: MCQ form of EMNLP 2025 | classical and modern poetry | acc |
-| | Kinayat | 150 | A: EACL 2026 | Egyptian idioms | acc |
-| **Reasoning** | ArabicSense | 848 | B: arXiv 2501.00283 | native commonsense | acc |
+| | Kinayat | 150 | A: EACL 2026 | Egyptian idioms; sentences written by GPT-4.1 and edited by a native speaker | acc |
+| **Reasoning** | ArabicSense | 848 | A: WACL 2025 | commonsense, written by GPT-4, sample checked by experts | acc |
 | | XStoryCloze (ar) | 1,511 | A: EMNLP 2022 | professionally translated | acc / acc_norm |
 | | Arabic GSM8K (verified) | 1,306 | C: verified translation of GSM8K | math word problems | numeric exact match |
-| | GATmath (verified) | 6,818 | C: IFM-verified (QIMMA) | native aptitude-test math | acc |
-| **Instruction & generation** | Arabic IFEval | 404 | B: Jais 2 report (arXiv 2608.13580) | Arabic-specific constraints | prompt-level strict acc |
+| | GATmath (verified) | 6,818 | C: GATmath (PLOS One 2025) filtered by three LLM judges (Jais 3 report) | native aptitude-test math | acc |
+| **Instruction & generation** | Arabic IFEval | 404 | B: Hugging Face blog, 8 April 2025 | adapted and Arabic-specific prompts | prompt-level strict acc |
 | | WMT24++ en→ar | 1,920 | B: arXiv 2502.12404 | human references (EG, SA) | chrF++ |
 | | TyDi QA GoldP (ar) | 921 | A: TACL 2020 | native questions and Wikipedia passages | token F1 |
 | | XL-Sum (ar) | 1,000 of 4,689 | A: Findings ACL 2021 | native BBC Arabic articles | ROUGE-L |
@@ -58,15 +58,18 @@ To run it: `python -m araeval run --config configs/run_full_le4b.yaml` (3 repeat
 
 *Correction, 16 Nov 2026:* the first Dialectal-MMLU mapping also took the English and MSA copies of each question (21,943 items). It now keeps only the 5 dialects.
 
-Out of 20: **12 are tier A, 4 tier B and 4 tier C.** Each tier-C dataset fills a gap with no A/B alternative, and the reason is in the decision table. Base models take 19 of the 20 (all except Arabic IFEval); on TyDi QA, WMT24++ and XL-Sum they get 1–5 worked examples, while instruct models are zero-shot.
+Out of 20: **12 are tier A, 3 tier B and 5 tier C.** Each tier-C dataset fills a gap with no A/B alternative, and the reason is in the decision table. Base models take 19 of the 20 (all except Arabic IFEval); on TyDi QA, WMT24++ and XL-Sum they get 1–5 worked examples, while instruct models are zero-shot.
 
 **Main exclusions:**
-- **Machine-translated:** Global-MMLU, MMMLU, OALL Arabic_MMLU, AlGhafa-Translated, DarijaHellaSwag, the raw Arabic GSM8K.
+- **Translated from English while native data cover the skill:** Global-MMLU (post-edited) and MMMLU (human-translated).
+- **Machine-translated:** OALL Arabic_MMLU, AlGhafa-Translated, DarijaHellaSwag, the raw Arabic GSM8K.
 - **Noisy labels:** ACVA (LLM-generated statements).
 - **Near chance for ≤ 4B:** MMLU-ProX.
 - **Unusable releases:** AraDiCE-Culture and ArabCulture-Dialogue (no answer key); Alyah, QIAS and AraSTEM (index-only files); PalmX (gated); Nahw-MCQ (no answer key).
 - **Approximate scoring:** QALB and Nahw-Correctness.
 - **Unpublished:** poetry meter, MMMLU.
+
+**Found after the evaluation:** AraEval (Althnian et al., EMNLP 2025) with seven datasets: AraPro, IEN-MCQ, IEN-TF, AraMath, ETEC, AraTruthfulQA and AraIFEval. They were not among the 77 candidates. As tier-A data, AraMath and ETEC would have competed with the tier-C mathematics datasets, and AraIFEval with Arabic IFEval.
 
 **Supplementary (14):** original ArabicMMLU, EXAMS, AlGhafa-Native, AraDiCE-MMLU, DarijaMMLU, XNLI, ARCD, AraBench, MedArabiQ, ArabLegalEval, and the judge tasks AraGen, Aya, Fann-or-Flop explanations and ALARB. Run them with `select: [full, supplementary]`.
 
@@ -125,7 +128,7 @@ That's 7 Arabic-specific and 52 multilingual checkpoints: 36 instruct and 23 bas
 ## Settings that affect results
 
 - **Thinking mode off:** Qwen3, Qwen3.5, Nemotron, Granite 4.2 and LFM3 get `chat_template_kwargs: {enable_thinking: false}`. Otherwise they write long `<think>` traces that break answer extraction, and multiple-choice letters get scored inside an open think block. Jais-3 and LFM2.5-2.6B always open a think block and have no switch, so `prompt_suffix` closes it with empty reasoning (`</ifm|think>`, `</think>`).
-- **Chat prompts are used exactly as the template renders them** (since araeval 0.2.1). Before that, a second BOS token was added in front of templates that already start with one (Gemma, Falcon-H1, LFM, Hala, Apertus, Jais-3, Ministral, Llama…). Instruct results from 0.2.0 are re-run automatically; base results are unaffected and stay cached.
+- **Chat prompts are used exactly as the template renders them** (since version 0.2.1). Before that, a second BOS token was added in front of templates that already start with one (Gemma, Falcon-H1, LFM, Hala, Apertus, Jais-3, Ministral, Llama…). Instruct results from 0.2.0 are re-run automatically; base results are unaffected and stay cached.
 - **Context:** `max_model_len` is the model's native context, capped at 8,192 tokens. Older models have shorter limits (AraGPT2 1,024; ArabianGPT-01B 768; Jais-family and BLOOM 2,048), so long prompts (5-shot GSM8K) get truncated for them.
 - **Multiple-choice scoring:** answers are scored by answer-option probability for every model, so base and instruct models are compared the same way. `mcq_style: both` scores each task two ways, by the answer letter and by the answer text (cloze). The headline score is the better of the two per model and task, following OLMES, and both are kept. Small models often sit near chance with letter scoring. Fann-or-Flop is letter-only, because its options are written inside the question. See `docs/slm_eval_practices.md`.
 - **Few-shot for base models:** base models get worked examples on the generation tasks (TyDi QA 1, WMT24++ 5, XL-Sum 1), from other items, never the item's own source; instruct models are zero-shot. GSM8K is 5-shot for both. These cells are coloured in `leaderboard.xlsx`.
