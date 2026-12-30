@@ -22,6 +22,7 @@ from .env import hub_sha, software
 from .judges.common import JudgeCache, make_judge
 from .schema import ModelSpec, TaskSpec
 from .tasks import TASK_TYPES
+from .tasks.mcq import GENERATE_FORMAT
 
 # fields that do not change model answers; exclude_items is applied when scores are aggregated (report, stats)
 TASK_DESCRIPTIVE = {"category", "tags", "source_name", "needs_check", "enabled", "disabled_reason", "exclude_items"}
@@ -108,6 +109,8 @@ class Runner:
             run["seed"] = self.cfg.get("seed")
         if t.type == "mcq":
             run.update({k: self.cfg.get(k) for k in MCQ_RUN_KEYS})
+            if self._task(m, t).mode_for(m, resolve_kind(m) != "openai") == "generate":
+                run["generate_format"] = GENERATE_FORMAT
         if t.type == "judge":
             run["judge"] = {k: v for k, v in (self.cfg.get("judge") or {}).items() if k != "concurrency"}
         if r:

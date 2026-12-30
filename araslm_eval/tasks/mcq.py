@@ -7,7 +7,8 @@ mode = loglik   : score every option by log-likelihood (works for base and instr
                    otherwise it follows "الإجابة:" (question-answer cloze)
          run config mcq_style: both -> score letter and cloze in one pass and report the better one per
                    model and task (OLMES); letter-only when the options are written inside the question
-mode = generate : the model writes an answer; the letter (or option text) is extracted (metric: acc)
+mode = generate : the options are listed, the model writes an answer, and the letter (or option text) is read from it
+                  (metrics: acc, unparsed_rate); answers that cannot be read count as wrong
 
 Repeats: repeat r > 0 shows the options rotated by r positions (CircularEval-style), so the gold answer sits under
 different letters and letter-position bias averages out. Items whose options refer to the other options
@@ -19,7 +20,7 @@ import dataclasses
 import re
 
 from ..metrics import mean_stderr
-from ..textnorm import AR_LETTER_ALIASES, LATIN_LETTERS, normalize_arabic
+from ..textnorm import AR_LETTER_ALIASES, ARABIC_LETTERS, LATIN_LETTERS, normalize_arabic
 from .base import DEFAULT_MCQ_INSTRUCTION, Task
 
 
@@ -43,6 +44,21 @@ def rotate(s, shift: int):
     return dataclasses.replace(s, choices=choices, gold=gold), k
 
 
+# ---------- reading a generated answer ----------
+# Bump when prompts or answer reading of generate mode change, so that cached generated results are re-run.
+# 2 (Dec 2026): options are always listed; bold and quoted letters and alef without hamza are read.
+GENERATE_FORMAT = 2
+THINK = re.compile(r"<think>.*?(?:</think>|\Z)", re.S)
+MARKUP = re.compile(r"[*_`\"'«»“”‘’﴿﴾$]")
+NEXT_QUESTION = re.compile(r"\n\s*السؤال\s*:")
+LETTER_VARIANTS = {"أ": "[أاإآ]", "هـ": "هـ?", "ي": "[يى]"}
+LETTER_NAMES = {"ألف": 0, "الف": 0, "باء": 1, "جيم": 2, "دال": 3, "هاء": 4}
+LETTER_END = r"(?=$|[\s.):\]،,؛;\-–—/|!؟?])"
+STATED = (r"(?:(?:الإجابة|الاجابة|إجابة|اجابة|الجواب|answer)"
+          r"(?:\s+(?:الصحيحة|الصحيح|النهائية|هي|هو|الخيار|الحرف|is|the|option|letter))*"
+          r"|(?:الصحيحة|الصحيح)\s+(?:هي|هو)(?:\s+(?:الخيار|الحرف))?|correct\s+(?:option|choice|letter)\s+is)")
+
+
 class MCQTask(Task):
     @property
     def primary_metric(self):
@@ -62,8 +78,10 @@ class MCQTask(Task):
         return super().varies_with_repeat() or shows_options
 
     def formulations(self, mode="loglik") -> list[str]:
+        if mode == "generate":
+            return ["letter"]                             # the prompt asks for a letter, so it must list the options
         own = "cloze" if self.spec.mcq_style == "choice_text" else "letter"
-        if mode != "loglik" or self.cfg.get("mcq_style", "task") != "both":
+        if self.cfg.get("mcq_style", "task") != "both":
             return [own]
         if self.spec.fields.get("choices_in_question"):   # option texts are only inside the question
             return ["letter"]
@@ -98,24 +116,42 @@ class MCQTask(Task):
 
     # ---------- answer extraction for generate mode ----------
     def extract(self, text, n):
-        t = text.strip()
-        valid = self.letters[:n]
-        m = re.search(r"(?:الإجابة|الاجابة|الجواب|answer)\s*(?:الصحيحة)?\s*(?:هي)?\s*[:：]?\s*\(?\s*(هـ|[" +
-                      "".join(v for v in valid if len(v) == 1) + r"A-Ja-j])\b", t, re.I)
-        cand = m.group(1) if m else None
-        if cand is None:
-            m = re.search(r"(?:^|[\s\(\[])(هـ|[" + "".join(v for v in valid if len(v) == 1) + r"A-J])(?=[\s\)\]\.:،]|$)", t)
-            cand = m.group(1) if m else None
-        if cand is not None:
-            if cand in AR_LETTER_ALIASES and AR_LETTER_ALIASES[cand] < n:
-                return AR_LETTER_ALIASES[cand]
-            if cand.upper() in LATIN_LETTERS[:n]:
-                return LATIN_LETTERS.index(cand.upper())
-        return None
+        """Index of the option letter the model answered with, or None. In order: the last stated answer
+        ("الإجابة: ب"), a letter at the start, a single letter in brackets or after "الخيار"."""
+        t = MARKUP.sub("", THINK.sub(" ", text)).strip()
+        nxt = NEXT_QUESTION.search(t)
+        if nxt and nxt.start():
+            t = t[:nxt.start()]                 # the model went on to invent another question
+        arabic = "|".join(LETTER_VARIANTS.get(x, x) for x in ARABIC_LETTERS[:n])
+        latin = "".join(LATIN_LETTERS[:n])
+        letter = f"(?P<ar>{arabic})|(?P<la>[{latin}])"
+
+        def index(m):
+            return AR_LETTER_ALIASES[m["ar"]] if m["ar"] else LATIN_LETTERS.index(m["la"])
+
+        stated = [m for m in re.finditer(rf"(?i:{STATED})\s*(?P<colon>[:：])?\s*[(\[]?\s*(?:{letter}){LETTER_END}", t)
+                  # a cut-off "الإجابة ا[لصحيحة]" is not the letter alef
+                  if m["ar"] != "ا" or m["colon"] or m.end() < len(t)]
+        if stated:
+            return index(stated[-1])
+        m = re.match(rf"[(\[]?\s*(?:(?P<ar>{arabic}){LETTER_END}|(?P<la>[{latin}])(?=$|[\n.):\]،,]))", t)
+        if m:
+            return index(m)
+        if len(t) == 1 and t.upper() in latin:
+            return LATIN_LETTERS.index(t.upper())
+        m = re.match(rf"({'|'.join(LETTER_NAMES)}){LETTER_END}", t)
+        if m and LETTER_NAMES[m[1]] < n:
+            return LETTER_NAMES[m[1]]
+        found = {index(m) for p in (rf"[(\[]\s*(?:{letter})\s*[)\]]", rf"(?:الخيار|الحرف|[Oo]ption)\s*(?:{letter}){LETTER_END}")
+                 for m in re.finditer(p, t)}
+        return found.pop() if len(found) == 1 else None
 
     def _extract_by_text(self, text, choices):
-        nt = normalize_arabic(text)
-        hits = [i for i, c in enumerate(choices) if normalize_arabic(c) and normalize_arabic(c) in nt]
+        """The option whose text the model wrote, if it is exactly one. Short options must match whole words."""
+        nt = f" {normalize_arabic(THINK.sub(' ', text))} "
+        norm = [normalize_arabic(c) for c in choices]
+        hits = [i for i, c in enumerate(norm) if c and (c if len(c) > 3 else f" {c} ") in nt]
+        hits = [i for i in hits if not any(norm[i] != norm[j] and norm[i] in norm[j] for j in hits)]
         return hits[0] if len(hits) == 1 else None
 
     # ---------- run ----------

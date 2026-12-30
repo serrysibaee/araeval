@@ -36,6 +36,7 @@ def main(argv=None):
     r.add_argument("--out", help="output directory (default results/)")
     r.add_argument("--name", help="run name")
     r.add_argument("--mcq-mode", choices=["loglik", "generate", "auto"])
+    r.add_argument("--mcq-max-new-tokens", type=int, help="length limit of generated MCQ answers (default from config)")
     r.add_argument("--mcq-style", choices=["task", "both"], help="both: score letter and cloze, keep the better (OLMES)")
     r.add_argument("--allow-judge", action="store_true", help="enable paid LLM-judge tasks")
     r.add_argument("--force", action="store_true", help="re-run even if cached results exist")
@@ -131,7 +132,8 @@ def main(argv=None):
         cfg["models"] = a.models
     if not cfg.get("models"):
         sys.exit("no models: pass --models or set `models:` in the run config")
-    for key, val in (("output_dir", a.out), ("run_name", a.name), ("mcq_mode", a.mcq_mode), ("mcq_style", a.mcq_style)):
+    for key, val in (("output_dir", a.out), ("run_name", a.name), ("mcq_mode", a.mcq_mode), ("mcq_style", a.mcq_style),
+                     ("mcq_max_new_tokens", a.mcq_max_new_tokens)):
         if val:
             cfg[key] = val
     if a.allow_judge:

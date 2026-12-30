@@ -1,6 +1,6 @@
 # How the ≤ 4B Arabic models are evaluated
 
-*AraSLM-Eval 0.4.0, December 2026. The selection is explained in `full_eval_selection.md`, and the background on evaluation practice is in `slm_eval_practices.md`.*
+*AraSLM-Eval 0.4.1, December 2026. The selection is explained in `full_eval_selection.md`, and the background on evaluation practice is in `slm_eval_practices.md`.*
 
 The suite has 20 datasets in six categories, 68,748 items per model. The study covers 60 models: 59 core and one Llama control (the second control, Llama-3.2-3B, could not be loaded). Every model is scored the same way. The main differences are between base and instruct models, and they are listed below.
 

@@ -60,6 +60,49 @@ def test_mcq_extract():
     assert t.extract("لا أعرف", 4) is None
 
 
+def test_mcq_extract_written_styles():
+    t = MCQTask(TaskSpec(name="t", hf_id="-", type="mcq"), {"letters": "arabic"})
+    for text, want in {"**ب**": 1, " **ب.**": 1, "الإجابة: **ج**": 2, "الخيار الصحيح هو:\n\n**أ)**": 0, '"د"': 3, "«ب»": 1, "ا": 0,
+                       "ه": 4, "دال - ١٢٥": 3, "d": 3, "ب- الرياض": 1, "<think>\n\n</think>\n\nب": 1, "الجملة الصحيحة هي أ. نص": 0,
+                       "د\nالإجابة: ب. نص": 1, "ب\n\nالسؤال: سؤال آخر\nالإجابة: د": 1, "كلمة قريبة منها (ج)": 2,
+                       # not an answer: English prose, a list of the options that is cut off, a cut-off word, no letter
+                       "A square is a shape": None, "We must choose. The options are:\n\nA. نص\nB. نص": None,
+                       "الخيارات هي:\nأ. نص": None, "نص\n\nالإجابة ا": None, "الإجابة:": None, "": None}.items():
+        assert t.extract(text, 5) == want, (text, t.extract(text, 5))
+    assert t.extract("هـ", 4) is None                                       # not one of the four options
+    assert t._extract_by_text("لا يمكن تحديد ذلك", ["نعم", "كلا"]) is None
+    assert t._extract_by_text("الجواب هو 12", ["1", "12"]) == 1
+    assert t._extract_by_text("العصر العباسي الأول", ["العصر العباسي", "العصر العباسي الأول"]) == 1
+
+
+def test_mcq_generate_lists_options():
+    """Generate mode asks for a letter, so the options must be in the prompt, also for choice_text tasks."""
+    spec = TaskSpec(name="t", hf_id="-", type="mcq", mcq_style="choice_text", fields={"question": "q", "choices": ["a", "b"], "answer": "g", "answer_format": "index0"})
+    s = to_samples(spec, [(None, {"q": "سؤال", "a": "الأول", "b": "الثاني", "g": 1})])
+    seen = []
+
+    class B:
+        spec = ModelSpec(name="m", path="-", type="instruct")
+        supports_loglikelihood = True
+        def format_prompt(self, p): return p
+        def generate(self, prompts, max_new_tokens=0, stop=None): seen.extend(prompts); return ["**ب**"] * len(prompts)
+    rec, m = MCQTask(spec, {"letters": "arabic", "mcq_mode": "generate", "mcq_style": "both"}).run(B(), s, [])
+    assert "أ. الأول\nب. الثاني" in seen[0] and "أجب بحرف الخيار الصحيح فقط." in seen[0]
+    assert m["acc"] == 1.0 and m["unparsed_rate"] == 0.0
+    assert MCQTask(spec, {"letters": "arabic", "mcq_style": "both"}).formulations() == ["letter", "cloze"]      # unchanged
+    assert MCQTask(spec, {"letters": "arabic"}).formulations() == ["cloze"]
+
+
+def test_mcq_generate_format_is_part_of_the_cache_key():
+    from araslm_eval.runner import Runner
+    from araslm_eval.config import load_run_config
+    import tempfile
+    t, m = TaskSpec(name="t", hf_id="-", type="mcq"), ModelSpec(name="m", path="-", type="instruct", backend="dummy")
+    with tempfile.TemporaryDirectory() as d:
+        run = lambda mode: Runner([m], [t], {**load_run_config(None), "output_dir": d, "mcq_mode": mode})._settings(m, t)["run"]
+        assert "generate_format" in run("generate") and "generate_format" not in run("loglik")
+
+
 def test_ifeval_checkers():
     assert len(REGISTRY) == 23
     R = REGISTRY

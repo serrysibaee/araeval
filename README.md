@@ -67,7 +67,7 @@ python -m araslm_eval report results/full_le4b_2026-12                 # combine
 
 | type | datasets | score |
 |---|---|---|
-| `mcq` | exams, culture, dialects, reading, linguistics | log-likelihood of the answer letter, and of each option text divided by its length in characters; the better of the two accuracies. `mcq_mode: generate` extracts a letter from generated text instead |
+| `mcq` | exams, culture, dialects, reading, linguistics | log-likelihood of the answer letter, and of each option text divided by its length in characters; the better of the two accuracies. `mcq_mode: generate` lists the options, asks for the letter and reads it from the generated text instead (use `--mcq-max-new-tokens 512` for models that reason first) |
 | `generate` | extractive QA, GSM8K, translation, summarisation | exact match, last number, token F1, ROUGE for Arabic script, chrF++ or BLEU |
 | `ifeval` | Arabic IFEval | prompt-level and instruction-level accuracy, strict and loose |
 | `judge` | AraGen, Aya, poetry explanations, ALARB | an LLM judge with a rubric; paid API, off unless `--allow-judge` |
